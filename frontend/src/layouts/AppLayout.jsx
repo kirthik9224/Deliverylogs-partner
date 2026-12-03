@@ -1,0 +1,127 @@
+import { useState, useEffect } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { X, LogOut } from 'lucide-react';
+import Navbar from '../components/Navbar/Navbar';
+import Sidebar, { NAV_ITEMS } from '../components/Sidebar/Sidebar';
+import BottomNavigation from '../components/BottomNavigation/BottomNavigation';
+import { useAuth } from '../context/AuthContext';
+import { partnerService } from '../services/partnerService';
+
+export default function AppLayout({ title, children }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    partnerService
+      .getNotifications(0, 5)
+      .then((res) => {
+        if (active) setUnreadCount(res.unreadCount || 0);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [title]);
+
+  return (
+    <div className="app-shell">
+      <Sidebar />
+
+      <div className="app-main-area">
+        <Navbar
+          pageTitle={title}
+          unreadCount={unreadCount}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        />
+        <main className="app-content">{children}</main>
+      </div>
+
+      <BottomNavigation />
+
+      {mobileMenuOpen && (
+        <div
+          className="dl-modal-backdrop"
+          style={{ justifyContent: 'flex-start', padding: 0 }}
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            style={{
+              width: '270px',
+              height: '100%',
+              background: 'var(--dl-bg)',
+              padding: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+              overflowY: 'auto',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <strong style={{ fontSize: '1.05rem', color: 'var(--dl-primary-dark)' }}>DeliveryLog Menu</strong>
+              <button
+                type="button"
+                className="dl-btn dl-btn-outline dl-btn-sm"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close menu"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={() => setMobileMenuOpen(false)}
+                style={({ isActive }) => ({
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  fontSize: '0.9rem',
+                  fontWeight: isActive ? 600 : 500,
+                  background: isActive ? 'var(--dl-primary)' : 'transparent',
+                  color: isActive ? '#FFFFFF' : 'var(--dl-text)',
+                })}
+              >
+                <Icon size={18} />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+
+            <button
+              type="button"
+              className="dl-btn dl-btn-danger dl-btn-block"
+              style={{ marginTop: 'auto' }}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                logout();
+                navigate('/login');
+              }}
+            >
+              <LogOut size={16} /> Sign Out
+            </button>
+          </div>
+        </div>
+      )}
+
+      <style>{`
+        .dl-desktop-sidebar { display: none !important; }
+        .dl-desktop-only { display: none !important; }
+        .dl-mobile-only { display: inline-flex !important; }
+        .dl-mobile-bottom-nav { display: grid !important; }
+        @media (min-width: 960px) {
+          .dl-desktop-sidebar { display: flex !important; }
+          .dl-desktop-only { display: inline-flex !important; }
+          .dl-mobile-only { display: none !important; }
+          .dl-mobile-bottom-nav { display: none !important; }
+        }
+      `}</style>
+    </div>
+  );
+}

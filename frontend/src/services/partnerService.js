@@ -1,0 +1,116 @@
+import api from './api';
+
+export const partnerService = {
+  async getProfile() {
+    const { data } = await api.get('/profile');
+    return data;
+  },
+  async updateProfile(payload) {
+    const { data } = await api.put('/profile', payload);
+    return data;
+  },
+  async updateAvailability(availabilityStatus) {
+    const { data } = await api.patch('/profile/availability', { availabilityStatus });
+    return data;
+  },
+  async getAccounts() {
+    const { data } = await api.get('/accounts');
+    return data;
+  },
+  async connectAccount(payload) {
+    const { data } = await api.post('/accounts/connect', payload);
+    return data;
+  },
+  async disconnectAccount(id) {
+    const { data } = await api.delete(`/accounts/${id}`);
+    return data;
+  },
+  async getShifts() {
+    const { data } = await api.get('/shifts');
+    return data;
+  },
+  async startShift(payload = {}) {
+    const { data } = await api.post('/shifts/start', payload);
+    return data;
+  },
+  async endShift(payload = {}) {
+    const { data } = await api.post('/shifts/end', payload);
+    return data;
+  },
+  async getNotifications(page = 0, size = 20) {
+    const { data } = await api.get('/notifications', { params: { page, size } });
+    return data;
+  },
+  async markNotificationRead(id) {
+    const { data } = await api.patch(`/notifications/${id}/read`);
+    return data;
+  },
+  async markAllNotificationsRead() {
+    const { data } = await api.patch('/notifications/read-all');
+    return data;
+  },
+  async getSupportTickets() {
+    const { data } = await api.get('/support/tickets');
+    return data;
+  },
+  async createSupportTicket(payload) {
+    const { data } = await api.post('/support/tickets', payload);
+    return data;
+  },
+  async getFaqs() {
+    const { data } = await api.get('/support/faqs');
+    return data;
+  },
+  async getWalletSummary() {
+    const { data } = await api.get('/wallet');
+    return data;
+  },
+  async getWalletTransactions(page = 0, size = 20) {
+    const { data } = await api.get('/wallet/transactions', { params: { page, size } });
+    return data;
+  },
+  async withdrawFromWallet(payload) {
+    const { data } = await api.post('/wallet/withdraw', payload);
+    return data;
+  },
+  async calculateSalary(payload) {
+    const { data } = await api.post('/wallet/calculate-salary', payload);
+    return data;
+  },
+  async getProblemCatalog() {
+    const { data } = await api.get('/complaints/problems');
+    return data;
+  },
+  async getComplaints(stage = 'ALL', category = 'ALL') {
+    const { data } = await api.get('/complaints', { params: { stage, category } });
+    return data;
+  },
+  async raiseCustomerComplaint(payload) {
+    const { data } = await api.post('/complaints/customer-raise', payload);
+    return data;
+  },
+  async analyzeComplaint(id, analysisNotes) {
+    const { data } = await api.post(`/complaints/${id}/analyze`, { analysisNotes });
+    return data;
+  },
+  async escalateComplaint(id, payload) {
+    const { data } = await api.post(`/complaints/${id}/escalate`, payload);
+    return data;
+  },
+  async addComplaintMessage(id, payload) {
+    const { data } = await api.post(`/complaints/${id}/messages`, payload);
+    return data;
+  },
+  async resolveComplaint(id, payload) {
+    const { data } = await api.post(`/complaints/${id}/resolve`, payload);
+    return data;
+  },
+  async getReviews() {
+    const { data } = await api.get('/reviews');
+    return data;
+  },
+  async submitOrderReview(orderId, payload) {
+    const { data } = await api.post(`/reviews/order/${orderId}`, payload);
+    return data;
+  },
+};

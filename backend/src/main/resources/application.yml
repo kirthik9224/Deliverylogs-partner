@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: deliverylog-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:deliverylog-dev-only-secret-key-minimum-32-characters-long-2026}
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:86400000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+  integrations:
+    mode: ${PLATFORM_INTEGRATION_MODE:demo}
+    zomato-api-key: ${ZOMATO_API_KEY:}
+    swiggy-api-key: ${SWIGGY_API_KEY:}
+    amazon-api-key: ${AMAZON_API_KEY:}
