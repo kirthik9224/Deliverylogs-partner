@@ -11,6 +11,7 @@ import com.deliverylog.repository.*;
 import com.deliverylog.security.CustomUserDetailsService;
 import com.deliverylog.security.JwtService;
 import com.deliverylog.security.UserPrincipal;
+import com.deliverylog.util.InputValidationUtil;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,7 +64,7 @@ public class AuthService {
     @Transactional
     public AuthDtos.AuthResponse register(AuthDtos.RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
-        String mobile = request.mobileNumber().trim();
+        String mobile = InputValidationUtil.normalizeAndValidatePhone(request.mobileNumber());
 
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ConflictException("An account with this email already exists");

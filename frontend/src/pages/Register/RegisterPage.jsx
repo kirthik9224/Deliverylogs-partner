@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Truck } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { getErrorMessage } from '../../services/api';
+import { validatePhoneNumber } from '../../utils/validators';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -29,8 +30,13 @@ export default function RegisterPage() {
     e.preventDefault();
     setError('');
 
-    if (!form.fullName.trim() || !form.email.trim() || !form.mobileNumber.trim()) {
-      setError('Full name, email, and mobile number are required.');
+    if (!form.fullName.trim() || !form.email.trim()) {
+      setError('Full name and email are required.');
+      return;
+    }
+    const phoneCheck = validatePhoneNumber(form.mobileNumber);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error);
       return;
     }
     if (form.password.length < 6) {
@@ -48,8 +54,8 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      const { confirmPassword, ...payload } = form;
-      await register(payload);
+      const { confirmPassword, ...rest } = form;
+      await register({ ...rest, mobileNumber: phoneCheck.value });
       navigate('/dashboard', { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, 'Registration failed. Please review your details.'));
@@ -127,13 +133,15 @@ export default function RegisterPage() {
             </div>
 
             <div className="dl-field">
-              <label className="dl-label" htmlFor="reg-mobile">Mobile Number</label>
+              <label className="dl-label" htmlFor="reg-mobile">Phone Number (10 digits)</label>
               <input
                 id="reg-mobile"
                 className="dl-input"
+                type="tel"
+                inputMode="numeric"
                 value={form.mobileNumber}
                 onChange={(e) => updateField('mobileNumber', e.target.value)}
-                placeholder="+919876543210"
+                placeholder="9876543210"
                 required
               />
             </div>

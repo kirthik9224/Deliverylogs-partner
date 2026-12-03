@@ -91,7 +91,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         User partnerUser = new User();
         partnerUser.setFullName("Arjun Sharma");
         partnerUser.setEmail("arjun.sharma@deliverylog.demo");
-        partnerUser.setMobileNumber("+919876543210");
+        partnerUser.setMobileNumber("9876543210");
         partnerUser.setPasswordHash(passwordEncoder.encode("Demo@123"));
         partnerUser.setRole(Role.PARTNER);
         partnerUser.setActive(true);
@@ -113,7 +113,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         User adminUser = new User();
         adminUser.setFullName("Operations Admin");
         adminUser.setEmail("admin@deliverylog.demo");
-        adminUser.setMobileNumber("+919800000001");
+        adminUser.setMobileNumber("9800000001");
         adminUser.setPasswordHash(passwordEncoder.encode("Admin@123"));
         adminUser.setRole(Role.ADMIN);
         adminUser.setActive(true);

@@ -1,5 +1,6 @@
 package com.deliverylog.dto;
 
+import com.deliverylog.util.InputValidationUtil;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -18,8 +19,8 @@ public final class AuthDtos {
         @Email(message = "Invalid email format")
         String email,
 
-        @NotBlank(message = "Mobile number is required")
-        @Pattern(regexp = "^[0-9+\\-\\s]{8,20}$", message = "Invalid mobile number")
+        @NotBlank(message = "Phone number is required")
+        @Pattern(regexp = InputValidationUtil.PHONE_REGEX, message = InputValidationUtil.PHONE_MESSAGE)
         String mobileNumber,
 
         @NotBlank(message = "Password is required")

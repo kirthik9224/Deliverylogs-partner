@@ -4,8 +4,10 @@ import com.deliverylog.entity.enums.AvailabilityStatus;
 import com.deliverylog.entity.enums.ConnectionStatus;
 import com.deliverylog.entity.enums.PlatformName;
 import com.deliverylog.entity.enums.ShiftStatus;
+import com.deliverylog.util.InputValidationUtil;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -34,7 +36,9 @@ public final class PartnerDtos {
 
     public record UpdateProfileRequest(
         @NotBlank(message = "Full name is required") String fullName,
-        @NotBlank(message = "Mobile number is required") String mobileNumber,
+        @NotBlank(message = "Phone number is required")
+        @Pattern(regexp = InputValidationUtil.PHONE_REGEX, message = InputValidationUtil.PHONE_MESSAGE)
+        String mobileNumber,
         @NotBlank(message = "Vehicle type is required") String vehicleType,
         @NotBlank(message = "Vehicle number is required") String vehicleNumber,
         String licenseNumber,

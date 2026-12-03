@@ -1,6 +1,7 @@
 import { Bell, LogOut, Menu, Truck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import ProfileAvatar from '../ProfileAvatar/ProfileAvatar';
 
 export default function Navbar({ pageTitle, unreadCount = 0, onOpenMobileMenu }) {
   const { user, logout } = useAuth();
@@ -137,22 +138,13 @@ export default function Navbar({ pageTitle, unreadCount = 0, onOpenMobileMenu })
           onClick={() => navigate('/profile')}
           style={{ gap: '8px' }}
         >
-          <span
-            style={{
-              width: 24,
-              height: 24,
-              borderRadius: '50%',
-              background: 'var(--dl-primary)',
-              color: '#FFFFFF',
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {(user?.fullName || 'D')[0].toUpperCase()}
-          </span>
+          <ProfileAvatar
+            fullName={user?.fullName || 'D'}
+            photoUrl={user?.profilePhotoUrl}
+            size={24}
+            borderRadius="50%"
+            fontSize="0.74rem"
+          />
           <span>{user?.fullName?.split(' ')[0] || 'Partner'}</span>
         </button>
 

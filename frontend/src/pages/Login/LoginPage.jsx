@@ -120,7 +120,7 @@ export default function LoginPage() {
                 type="text"
                 className="dl-input"
                 style={{ paddingLeft: '36px' }}
-                placeholder="arjun.sharma@deliverylog.demo or +919876543210"
+                placeholder="arjun.sharma@deliverylog.demo or 9876543210"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 autoComplete="username"

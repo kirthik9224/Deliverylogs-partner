@@ -177,7 +177,7 @@ class DeliveryLogIntegrationTest {
         mockMvc.perform(put("/api/profile")
                         .header("Authorization", authHeader)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Arjun Sharma\",\"mobileNumber\":\"+919876543210\",\"vehicleType\":\"Electric Scooter\",\"vehicleNumber\":\"KA-01-EV-4829\",\"city\":\"Bengaluru\",\"deliveryZone\":\"Indiranagar\"}"))
+                        .content("{\"fullName\":\"Arjun Sharma\",\"mobileNumber\":\"9876543210\",\"vehicleType\":\"Electric Scooter\",\"vehicleNumber\":\"KA-01-EV-4829\",\"city\":\"Bengaluru\",\"deliveryZone\":\"Indiranagar\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deliveryZone").value("Indiranagar"));
 
@@ -273,7 +273,7 @@ class DeliveryLogIntegrationTest {
                 {
                   "fullName": "Priya Nair",
                   "email": "priya.nair@deliverylog.demo",
-                  "mobileNumber": "+919988776655",
+                  "mobileNumber": "9988776655",
                   "password": "Password@123",
                   "vehicleType": "Scooter",
                   "vehicleNumber": "KA-03-AB-1234",

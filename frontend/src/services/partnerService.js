@@ -13,6 +13,23 @@ export const partnerService = {
     const { data } = await api.patch('/profile/availability', { availabilityStatus });
     return data;
   },
+  async uploadProfilePhoto(file, onUploadProgress) {
+    const formData = new FormData();
+    formData.append('file', file);
+    const { data } = await api.post('/profile/photo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress,
+    });
+    return data;
+  },
+  async getProfilePhotoBlob() {
+    const response = await api.get('/profile/photo', { responseType: 'blob' });
+    return response.data;
+  },
+  async deleteProfilePhoto() {
+    const { data } = await api.delete('/profile/photo');
+    return data;
+  },
   async getAccounts() {
     const { data } = await api.get('/accounts');
     return data;
