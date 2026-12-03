@@ -18,7 +18,7 @@ import AppLayout from '../../layouts/AppLayout';
 import DashboardCard from '../../components/DashboardCard/DashboardCard';
 import OrderCard from '../../components/OrderCard/OrderCard';
 import Loading from '../../components/Loading/Loading';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 import { orderService } from '../../services/orderService';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';

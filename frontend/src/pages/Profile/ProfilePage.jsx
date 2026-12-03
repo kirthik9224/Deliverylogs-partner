@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Save, User as UserIcon } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import Loading from '../../components/Loading/Loading';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
 

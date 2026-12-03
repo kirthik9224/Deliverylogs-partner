@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { X, LogOut } from 'lucide-react';
 import Navbar from '../components/Navbar/Navbar';
-import Sidebar, { NAV_ITEMS } from '../components/Sidebar/Sidebar';
+import Sidebar from '../components/Sidebar/Sidebar';
+import { NAV_ITEMS } from '../components/Sidebar/navItems';
 import BottomNavigation from '../components/BottomNavigation/BottomNavigation';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 import { partnerService } from '../services/partnerService';
 
 export default function AppLayout({ title, children }) {

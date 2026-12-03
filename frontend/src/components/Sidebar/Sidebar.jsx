@@ -1,36 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import {
-  LayoutDashboard,
-  ClipboardList,
-  Navigation,
-  Wallet,
-  CreditCard,
-  History,
-  MessageSquareWarning,
-  Link2,
-  CalendarClock,
-  Bell,
-  HelpCircle,
-  User,
-  LogOut,
-  Truck,
-} from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-
-export const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Home Dashboard', icon: LayoutDashboard },
-  { to: '/assignments', label: 'Assignments', icon: ClipboardList },
-  { to: '/tracking', label: 'Order Tracking', icon: Navigation },
-  { to: '/earnings', label: 'My Earnings', icon: Wallet },
-  { to: '/wallet', label: 'Wallet & Salary', icon: CreditCard },
-  { to: '/history', label: 'History & Reviews', icon: History },
-  { to: '/complaints', label: 'Complaints & Issues', icon: MessageSquareWarning },
-  { to: '/shifts', label: 'My Shifts', icon: CalendarClock },
-  { to: '/accounts', label: 'Account Linking', icon: Link2 },
-  { to: '/notifications', label: 'Notifications', icon: Bell },
-  { to: '/support', label: 'Support', icon: HelpCircle },
-  { to: '/profile', label: 'Profile', icon: User },
-];
+import { LogOut, Truck } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { NAV_ITEMS } from './navItems';
 
 export default function Sidebar() {
   const { user, logout } = useAuth();

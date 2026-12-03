@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, MapPin, ShieldCheck, Truck, Wallet } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function WelcomePage() {
   const navigate = useNavigate();
