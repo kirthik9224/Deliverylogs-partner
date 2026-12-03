@@ -107,4 +107,8 @@ Open `http://localhost:5173`.
 - [Database ER Diagram](docs/DATABASE_ER_DIAGRAM.md)
 - [API & State Machine Documentation](docs/API_DOCUMENTATION.md)
 - [Deployment & Operations Guide](docs/DEPLOYMENT_GUIDE.md)
+- [TiDB Cloud Database Setup](docs/TIDB_DATABASE_SETUP.md)
+- [Render Backend Setup](docs/RENDER_BACKEND_SETUP.md)
+- [Production Environment Variables](docs/PRODUCTION_ENV_VARIABLES.md)
+- [Deployment Test Report](docs/DEPLOYMENT_TEST_REPORT.md)
 - [Development Progress Log](DEVELOPMENT_PROGRESS.md)
