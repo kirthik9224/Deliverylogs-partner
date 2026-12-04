@@ -174,6 +174,42 @@ export default function DashboardPage() {
         />
       </section>
 
+      {/* Performance Analytics */}
+      {summary?.performance && (
+        <section className="dl-card" style={{ marginBottom: '22px' }}>
+          <div className="dl-card-header">
+            <h2 className="dl-card-title">Partner Performance Analytics</h2>
+            <span style={{ fontSize: '0.78rem', color: 'var(--dl-text-muted)' }}>Live delivery metrics</span>
+          </div>
+          <div className="dl-grid-stats">
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
+              <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Completion Rate</div>
+              <div style={{ fontSize: '1.18rem', fontWeight: 700, color: 'var(--dl-success)' }}>
+                {summary.performance.completionRatePct}%
+              </div>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
+              <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>On-Time Rate</div>
+              <div style={{ fontSize: '1.18rem', fontWeight: 700, color: 'var(--dl-primary-dark)' }}>
+                {summary.performance.onTimeRatePct}%
+              </div>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
+              <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Avg Delivery Time</div>
+              <div style={{ fontSize: '1.18rem', fontWeight: 700 }}>
+                {summary.performance.averageDeliveryMinutes} min
+              </div>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
+              <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Cancellation / Rejection</div>
+              <div style={{ fontSize: '1.18rem', fontWeight: 700, color: 'var(--dl-warning)' }}>
+                {summary.performance.cancellationRatePct}% ({summary.performance.cancelledOrRejectedCount})
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Quick Navigation Tiles */}
       <section style={{ marginBottom: '22px' }}>
         <h2 className="dl-section-title">Quick Navigation</h2>

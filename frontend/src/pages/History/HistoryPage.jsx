@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
-import { History as HistoryIcon, Star, MessageSquare } from 'lucide-react';
+import { History as HistoryIcon, Search, Star, MessageSquare } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AppLayout from '../../layouts/AppLayout';
 import Loading from '../../components/Loading/Loading';
+import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { orderService } from '../../services/orderService';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
@@ -21,7 +22,9 @@ export default function HistoryPage() {
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [timingFilter, setTimingFilter] = useState('ALL');
-  const [pageData, setPageData] = useState({ content: [], page: 0, totalPages: 0 });
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [pageData, setPageData] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [reviewsSummary, setReviewsSummary] = useState({ averageRating: 5.0, totalReviews: 0, reviews: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,7 +40,7 @@ export default function HistoryPage() {
     setLoading(true);
     try {
       const [data, revRes] = await Promise.all([
-        orderService.getHistory(statusFilter, page, 12, timingFilter),
+        orderService.getHistory(statusFilter, page, 10, timingFilter, appliedQuery),
         partnerService.getReviews(),
       ]);
       setPageData(data);
@@ -47,7 +50,7 @@ export default function HistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, timingFilter]);
+  }, [statusFilter, timingFilter, appliedQuery]);
 
   useEffect(() => {
     loadHistory(0);
@@ -107,21 +110,59 @@ export default function HistoryPage() {
         </div>
       </div>
 
-      {/* Before-Time / On-Time / After-Time Filter Pills */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
-        <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--dl-text-muted)', marginRight: 4 }}>
-          Delivery Timing:
-        </span>
-        {TIMING_FILTERS.map((tf) => (
-          <button
-            key={tf}
-            type="button"
-            className={`dl-btn dl-btn-sm ${timingFilter === tf ? 'dl-btn-secondary' : 'dl-btn-outline'}`}
-            onClick={() => setTimingFilter(tf)}
-          >
-            {tf === 'ALL' ? 'All Timings' : formatStatusLabel(tf)}
+      {/* Before-Time / On-Time / After-Time Filter Pills & Search */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--dl-text-muted)', marginRight: 4 }}>
+            Delivery Timing:
+          </span>
+          {TIMING_FILTERS.map((tf) => (
+            <button
+              key={tf}
+              type="button"
+              className={`dl-btn dl-btn-sm ${timingFilter === tf ? 'dl-btn-secondary' : 'dl-btn-outline'}`}
+              onClick={() => setTimingFilter(tf)}
+            >
+              {tf === 'ALL' ? 'All Timings' : formatStatusLabel(tf)}
+            </button>
+          ))}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setAppliedQuery(searchInput);
+          }}
+          style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
+        >
+          <div style={{ position: 'relative' }}>
+            <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--dl-text-muted)' }} />
+            <input
+              type="search"
+              aria-label="Search delivery history"
+              className="dl-input"
+              style={{ paddingLeft: '32px', paddingTop: '7px', paddingBottom: '7px', width: '220px' }}
+              placeholder="Order code, pickup, customer..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="dl-btn dl-btn-secondary dl-btn-sm">
+            Search
           </button>
-        ))}
+          {appliedQuery && (
+            <button
+              type="button"
+              className="dl-btn dl-btn-outline dl-btn-sm"
+              onClick={() => {
+                setSearchInput('');
+                setAppliedQuery('');
+              }}
+            >
+              Clear
+            </button>
+          )}
+        </form>
       </div>
 
       {error && (
@@ -239,6 +280,13 @@ export default function HistoryPage() {
               </div>
             );
           })}
+          <PaginationBar
+            page={pageData.page || 0}
+            totalPages={pageData.totalPages || 0}
+            totalElements={pageData.totalElements || 0}
+            onPageChange={(nextPage) => loadHistory(nextPage)}
+            disabled={loading}
+          />
         </div>
       )}
 

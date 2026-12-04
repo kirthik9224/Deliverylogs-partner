@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDateTime;
 
 public final class AuthDtos {
 
@@ -24,7 +25,8 @@ public final class AuthDtos {
         String mobileNumber,
 
         @NotBlank(message = "Password is required")
-        @Size(min = 6, max = 100, message = "Password must be at least 6 characters")
+        @Size(min = 8, max = 100, message = InputValidationUtil.PASSWORD_MESSAGE)
+        @Pattern(regexp = InputValidationUtil.PASSWORD_REGEX, message = InputValidationUtil.PASSWORD_MESSAGE)
         String password,
 
         @NotBlank(message = "Vehicle type is required")
@@ -56,6 +58,23 @@ public final class AuthDtos {
     public record ForgotPasswordRequest(
         @NotBlank(message = "Email or mobile number is required")
         String identifier
+    ) {}
+
+    public record ResetPasswordRequest(
+        @NotBlank(message = "Reset token is required")
+        String token,
+        @NotBlank(message = "New password is required")
+        @Size(min = 8, max = 100, message = InputValidationUtil.PASSWORD_MESSAGE)
+        @Pattern(regexp = InputValidationUtil.PASSWORD_REGEX, message = InputValidationUtil.PASSWORD_MESSAGE)
+        String newPassword
+    ) {}
+
+    public record LogoutRequest(String refreshToken) {}
+
+    public record AdminResetTokenResponse(
+        String resetToken,
+        LocalDateTime expiresAt,
+        String message
     ) {}
 
     public record AuthResponse(

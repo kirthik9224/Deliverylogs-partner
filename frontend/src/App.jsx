@@ -17,6 +17,7 @@ import SupportPage from './pages/Support/SupportPage';
 import NotificationsPage from './pages/Notifications/NotificationsPage';
 import WalletPage from './pages/Wallet/WalletPage';
 import ComplaintsPage from './pages/Complaints/ComplaintsPage';
+import AdminPage from './pages/Admin/AdminPage';
 
 export default function App() {
   return (
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="/complaints" element={<ComplaintsPage />} />
             <Route path="/support" element={<SupportPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/admin" element={<AdminPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/welcome" replace />} />

@@ -32,9 +32,20 @@ public class AuthController {
         return ResponseEntity.ok(authService.refresh(request));
     }
 
+    @PostMapping("/logout")
+    public ResponseEntity<AuthDtos.MessageResponse> logout(@RequestBody(required = false) AuthDtos.LogoutRequest request) {
+        return ResponseEntity.ok(authService.logout(request));
+    }
+
     @PostMapping("/forgot-password")
     public ResponseEntity<AuthDtos.MessageResponse> forgotPassword(
             @Valid @RequestBody AuthDtos.ForgotPasswordRequest request) {
         return ResponseEntity.ok(authService.forgotPassword(request));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<AuthDtos.MessageResponse> resetPassword(
+            @Valid @RequestBody AuthDtos.ResetPasswordRequest request) {
+        return ResponseEntity.ok(authService.resetPassword(request));
     }
 }

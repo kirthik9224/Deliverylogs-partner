@@ -207,7 +207,7 @@ class DeliveryLogIntegrationTest {
                 .andReturn();
         long complaintId = objectMapper.readTree(raisedRes.getResponse().getContentAsString()).get("id").asLong();
 
-        // Partner cannot chat/call BEFORE company authorities escalate the ticket
+        // Partner cannot chat/call BEFORE company authorities escalate, and cannot invoke ADMIN-only stages
         mockMvc.perform(post("/api/complaints/" + complaintId + "/messages")
                         .header("Authorization", authHeader)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -217,12 +217,26 @@ class DeliveryLogIntegrationTest {
         mockMvc.perform(post("/api/complaints/" + complaintId + "/analyze")
                         .header("Authorization", authHeader)
                         .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"analysisNotes\":\"Unauthorized partner analyze\"}"))
+                .andExpect(status().isForbidden());
+
+        MvcResult adminLoginRes = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"admin@deliverylog.demo\",\"password\":\"Admin@123\",\"rememberMe\":false}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String adminHeader = "Bearer " + objectMapper.readTree(adminLoginRes.getResponse().getContentAsString())
+                .get("accessToken").asText();
+
+        mockMvc.perform(post("/api/complaints/" + complaintId + "/analyze")
+                        .header("Authorization", adminHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"analysisNotes\":\"Reviewed kitchen bill\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.workflowStage").value("COMPANY_ANALYZING"));
 
         mockMvc.perform(post("/api/complaints/" + complaintId + "/escalate")
-                        .header("Authorization", authHeader)
+                        .header("Authorization", adminHeader)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"authorityName\":\"Ops Lead\",\"authorityNotes\":\"Escalate to partner\",\"salaryImpactType\":\"PENALTY\",\"salaryImpactAmount\":25.00}"))
                 .andExpect(status().isOk())
@@ -231,9 +245,17 @@ class DeliveryLogIntegrationTest {
         mockMvc.perform(post("/api/complaints/" + complaintId + "/messages")
                         .header("Authorization", authHeader)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"channelType\":\"CALL\",\"messageText\":\"Called customer to apologize\",\"callDurationSec\":95}"))
+                        .content("{\"channelType\":\"CALL\",\"senderRole\":\"AUTHORITY\",\"messageText\":\"Called customer to apologize\",\"callDurationSec\":95}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.workflowStage").value("PARTNER_IN_PROGRESS"));
+                .andExpect(jsonPath("$.workflowStage").value("PARTNER_IN_PROGRESS"))
+                .andExpect(jsonPath("$.messages[-1].senderRole").value("PARTNER"));
+
+        // Partner cannot self-waive penalty
+        mockMvc.perform(post("/api/complaints/" + complaintId + "/resolve")
+                        .header("Authorization", authHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resolutionNotes\":\"Self waive attempt\",\"waivePenalty\":true}"))
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/complaints/" + complaintId + "/resolve")
                         .header("Authorization", authHeader)

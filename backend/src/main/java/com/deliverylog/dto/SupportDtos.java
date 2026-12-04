@@ -4,6 +4,7 @@ import com.deliverylog.entity.enums.NotificationCategory;
 import com.deliverylog.entity.enums.TicketPriority;
 import com.deliverylog.entity.enums.TicketStatus;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -36,6 +37,11 @@ public final class SupportDtos {
         @NotBlank(message = "Subject is required") String subject,
         @NotBlank(message = "Description is required") String description,
         TicketPriority priority
+    ) {}
+
+    public record UpdateTicketStatusRequest(
+        @NotNull(message = "Ticket status is required") TicketStatus status,
+        String resolutionNotes
     ) {}
 
     public record SupportTicketResponse(

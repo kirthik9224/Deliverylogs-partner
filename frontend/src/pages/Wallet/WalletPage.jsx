@@ -1,15 +1,18 @@
 import { useEffect, useState, useCallback } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Calculator, CreditCard, IndianRupee, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Calculator, CreditCard, IndianRupee, Search, Wallet } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import DashboardCard from '../../components/DashboardCard/DashboardCard';
 import Loading from '../../components/Loading/Loading';
+import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
 import { formatCurrency, formatDateTime, getStatusBadgeClass } from '../../utils/formatters';
 
 export default function WalletPage() {
   const [summary, setSummary] = useState(null);
-  const [transactions, setTransactions] = useState([]);
+  const [txPage, setTxPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [txFilters, setTxFilters] = useState({ q: '', from: '', to: '' });
+  const [appliedFilters, setAppliedFilters] = useState({ q: '', from: '', to: '' });
   const [problems, setProblems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -32,16 +35,16 @@ export default function WalletPage() {
   const [calcResult, setCalcResult] = useState(null);
   const [calculating, setCalculating] = useState(false);
 
-  const loadWallet = useCallback(async () => {
+  const loadWallet = useCallback(async (page = 0) => {
     setError('');
     try {
       const [sumRes, txRes, probRes] = await Promise.all([
         partnerService.getWalletSummary(),
-        partnerService.getWalletTransactions(0, 25),
+        partnerService.getWalletTransactions(page, 10, appliedFilters),
         partnerService.getProblemCatalog(),
       ]);
       setSummary(sumRes);
-      setTransactions(txRes.content || []);
+      setTxPage(txRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
       setProblems(probRes || []);
       if (sumRes?.payoutAccountLabel) {
         setWithdrawDest(sumRes.payoutAccountLabel);
@@ -51,10 +54,10 @@ export default function WalletPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [appliedFilters]);
 
   useEffect(() => {
-    loadWallet();
+    loadWallet(0);
   }, [loadWallet]);
 
   const handleWithdraw = async (e) => {
@@ -368,12 +371,66 @@ export default function WalletPage() {
 
       {/* Wallet Transaction History */}
       <section className="dl-card">
-        <h2 className="dl-card-title" style={{ marginBottom: '12px' }}>Wallet Transaction History</h2>
-        {transactions.length === 0 ? (
-          <div style={{ fontSize: '0.86rem', color: 'var(--dl-text-muted)' }}>No wallet transactions recorded yet.</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+          <h2 className="dl-card-title" style={{ margin: 0 }}>Wallet Transaction History</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setAppliedFilters(txFilters);
+            }}
+            style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}
+          >
+            <div style={{ position: 'relative' }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--dl-text-muted)' }} />
+              <input
+                type="search"
+                aria-label="Search transactions"
+                className="dl-input"
+                style={{ paddingLeft: '30px', paddingTop: '7px', paddingBottom: '7px', width: '185px' }}
+                placeholder="Ref, type, description..."
+                value={txFilters.q}
+                onChange={(e) => setTxFilters((p) => ({ ...p, q: e.target.value }))}
+              />
+            </div>
+            <input
+              type="date"
+              aria-label="From date"
+              className="dl-input"
+              style={{ paddingTop: '6px', paddingBottom: '6px', width: '140px' }}
+              value={txFilters.from}
+              onChange={(e) => setTxFilters((p) => ({ ...p, from: e.target.value }))}
+            />
+            <input
+              type="date"
+              aria-label="To date"
+              className="dl-input"
+              style={{ paddingTop: '6px', paddingBottom: '6px', width: '140px' }}
+              value={txFilters.to}
+              onChange={(e) => setTxFilters((p) => ({ ...p, to: e.target.value }))}
+            />
+            <button type="submit" className="dl-btn dl-btn-secondary dl-btn-sm">
+              Filter
+            </button>
+            {(appliedFilters.q || appliedFilters.from || appliedFilters.to) && (
+              <button
+                type="button"
+                className="dl-btn dl-btn-outline dl-btn-sm"
+                onClick={() => {
+                  const empty = { q: '', from: '', to: '' };
+                  setTxFilters(empty);
+                  setAppliedFilters(empty);
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </form>
+        </div>
+        {(txPage.content || []).length === 0 ? (
+          <div style={{ fontSize: '0.86rem', color: 'var(--dl-text-muted)' }}>No wallet transactions match the selected filters.</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {transactions.map((tx) => {
+            {txPage.content.map((tx) => {
               const isCredit = tx.direction === 'CREDIT';
               return (
                 <div
@@ -430,6 +487,13 @@ export default function WalletPage() {
                 </div>
               );
             })}
+            <PaginationBar
+              page={txPage.page || 0}
+              totalPages={txPage.totalPages || 0}
+              totalElements={txPage.totalElements || 0}
+              onPageChange={(nextPage) => loadWallet(nextPage)}
+              disabled={loading}
+            />
           </div>
         )}
       </section>

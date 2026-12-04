@@ -105,6 +105,38 @@ public class EarningsService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public String exportStatementCsv(Long partnerId, String range) {
+        LocalDateTime start = resolveRangeStart(range, LocalDate.now());
+        LocalDateTime end = LocalDateTime.now().plusMinutes(1);
+        List<Earning> rows = earningRepository.findByPartnerIdAndEarnedAtBetweenOrderByEarnedAtAsc(partnerId, start, end);
+        StringBuilder sb = new StringBuilder();
+        sb.append("EarnedAt,OrderCode,Platform,Type,BaseAmount,IncentiveAmount,BonusAmount,TotalAmount,Description\n");
+        for (Earning e : rows) {
+            String orderCode = e.getOrder() != null ? e.getOrder().getOrderCode() : "";
+            String platform = e.getOrder() != null ? e.getOrder().getPlatform().name() : "";
+            sb.append(csvCell(e.getEarnedAt() != null ? e.getEarnedAt().toString() : ""))
+                    .append(',').append(csvCell(orderCode))
+                    .append(',').append(csvCell(platform))
+                    .append(',').append(csvCell(e.getEarningType().name()))
+                    .append(',').append(e.getBaseAmount())
+                    .append(',').append(e.getIncentiveAmount())
+                    .append(',').append(e.getBonusAmount())
+                    .append(',').append(e.getTotalAmount())
+                    .append(',').append(csvCell(e.getDescription() != null ? e.getDescription() : ""))
+                    .append('\n');
+        }
+        return sb.toString();
+    }
+
+    private String csvCell(String raw) {
+        String safe = raw == null ? "" : raw;
+        if (!safe.isEmpty() && ("=+-@".indexOf(safe.charAt(0)) >= 0)) {
+            safe = "'" + safe;
+        }
+        return "\"" + safe.replace("\"", "\"\"") + "\"";
+    }
+
     private LocalDateTime resolveRangeStart(String range, LocalDate today) {
         if (range == null) {
             return today.minusDays(30).atStartOfDay();

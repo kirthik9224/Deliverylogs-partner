@@ -6,6 +6,8 @@ import com.deliverylog.security.UserPrincipal;
 import com.deliverylog.service.PartnerLookupService;
 import com.deliverylog.service.WalletService;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -32,10 +34,13 @@ public class WalletController {
     @GetMapping("/transactions")
     public ResponseEntity<WalletDtos.PagedWalletTransactionsResponse> getTransactions(
             @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(walletService.getTransactions(partner.getId(), page, size));
+        return ResponseEntity.ok(walletService.getTransactions(partner.getId(), q, from, to, page, size));
     }
 
     @PostMapping("/withdraw")
@@ -48,7 +53,7 @@ public class WalletController {
 
     @PostMapping("/calculate-salary")
     public ResponseEntity<WalletDtos.SalaryCalcResponse> calculateSalary(
-            @RequestBody WalletDtos.SalaryCalcRequest request) {
+            @Valid @RequestBody WalletDtos.SalaryCalcRequest request) {
         return ResponseEntity.ok(walletService.calculateSalary(request));
     }
 }

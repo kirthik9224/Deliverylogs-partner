@@ -13,8 +13,10 @@ export const orderService = {
     const { data } = await api.get('/orders/active');
     return data;
   },
-  async getHistory(status = 'ALL', page = 0, size = 10, timing = 'ALL') {
-    const { data } = await api.get('/orders/history', { params: { status, timing, page, size } });
+  async getHistory(status = 'ALL', page = 0, size = 10, timing = 'ALL', q = '') {
+    const params = { status, timing, page, size };
+    if (q && q.trim()) params.q = q.trim();
+    const { data } = await api.get('/orders/history', { params });
     return data;
   },
   async getOrder(id) {

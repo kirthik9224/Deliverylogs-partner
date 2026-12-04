@@ -9,7 +9,9 @@ import com.deliverylog.exception.ApiException;
 import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.*;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -54,6 +56,17 @@ public class WalletService {
                     WalletAccount account = new WalletAccount();
                     account.setPartner(partner);
                     return walletRepository.save(account);
+                });
+    }
+
+    /** Acquires a row-level PESSIMISTIC_WRITE lock before mutating partner wallet balances. */
+    private WalletAccount lockOrCreateWallet(DeliveryPartner partner) {
+        return walletRepository.findByPartnerIdForUpdate(partner.getId())
+                .orElseGet(() -> {
+                    WalletAccount account = new WalletAccount();
+                    account.setPartner(partner);
+                    walletRepository.saveAndFlush(account);
+                    return walletRepository.findByPartnerIdForUpdate(partner.getId()).orElse(account);
                 });
     }
 
@@ -112,9 +125,14 @@ public class WalletService {
     }
 
     @Transactional(readOnly = true)
-    public WalletDtos.PagedWalletTransactionsResponse getTransactions(Long partnerId, int page, int size) {
-        Page<WalletTransaction> result = txRepository.findByPartnerIdOrderByOccurredAtDesc(
-                partnerId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
+    public WalletDtos.PagedWalletTransactionsResponse getTransactions(
+            Long partnerId, String query, LocalDate fromDate, LocalDate toDate, int page, int size) {
+        LocalDateTime fromTime = fromDate != null ? fromDate.atStartOfDay() : null;
+        LocalDateTime toTime = toDate != null ? toDate.atTime(LocalTime.MAX) : null;
+        String qPattern = (query != null && !query.isBlank()) ? "%" + query.trim().toLowerCase() + "%" : null;
+        Page<WalletTransaction> result = txRepository.searchTransactions(
+                partnerId, fromTime, toTime, qPattern,
+                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
         List<WalletDtos.WalletTransactionResponse> items = result.getContent().stream()
                 .map(mapper::toWalletTransactionResponse)
                 .toList();
@@ -124,7 +142,7 @@ public class WalletService {
 
     @Transactional
     public WalletDtos.WalletTransactionResponse withdraw(DeliveryPartner partner, WalletDtos.WithdrawRequest request) {
-        WalletAccount wallet = getOrCreateWallet(partner);
+        WalletAccount wallet = lockOrCreateWallet(partner);
         BigDecimal amount = request.amount();
         if (amount.compareTo(wallet.getAvailableBalance()) > 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -163,7 +181,7 @@ public class WalletService {
     @Transactional
     public WalletTransaction creditOrderEarning(
             DeliveryPartner partner, Order order, BigDecimal totalAmount, String description) {
-        WalletAccount wallet = getOrCreateWallet(partner);
+        WalletAccount wallet = lockOrCreateWallet(partner);
         BigDecimal newBalance = wallet.getAvailableBalance().add(totalAmount);
         wallet.setAvailableBalance(newBalance);
         wallet.setTotalEarned(wallet.getTotalEarned().add(totalAmount));
@@ -191,7 +209,7 @@ public class WalletService {
                 || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return;
         }
-        WalletAccount wallet = getOrCreateWallet(partner);
+        WalletAccount wallet = lockOrCreateWallet(partner);
         boolean isPenalty = impactType == SalaryImpactType.PENALTY;
         BigDecimal newBalance = isPenalty
                 ? wallet.getAvailableBalance().subtract(amount).max(BigDecimal.ZERO)

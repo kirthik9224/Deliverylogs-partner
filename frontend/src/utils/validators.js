@@ -34,6 +34,26 @@ export function validatePhoneNumber(rawValue) {
   };
 }
 
+/**
+ * Requires 8-100 characters including uppercase, lowercase, and numeric digits.
+ */
+export function validatePasswordStrength(password) {
+  const value = String(password ?? '');
+  if (!value) {
+    return { valid: false, error: 'Password is required.' };
+  }
+  if (value.length < 8 || value.length > 100) {
+    return { valid: false, error: 'Password must be between 8 and 100 characters.' };
+  }
+  if (!/[A-Z]/.test(value) || !/[a-z]/.test(value) || !/\d/.test(value)) {
+    return {
+      valid: false,
+      error: 'Password must include at least one uppercase letter, one lowercase letter, and one number.',
+    };
+  }
+  return { valid: true, error: '' };
+}
+
 function readBytes(file, length) {
   const slice = file.slice(0, length);
   if (typeof slice.arrayBuffer === 'function') {

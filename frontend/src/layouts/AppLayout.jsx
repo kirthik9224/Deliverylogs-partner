@@ -3,7 +3,8 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { X, LogOut } from 'lucide-react';
 import Navbar from '../components/Navbar/Navbar';
 import Sidebar from '../components/Sidebar/Sidebar';
-import { NAV_ITEMS } from '../components/Sidebar/navItems';
+import ProfileAvatar from '../components/ProfileAvatar/ProfileAvatar';
+import { NAV_ITEMS, ADMIN_NAV_ITEM } from '../components/Sidebar/navItems';
 import BottomNavigation from '../components/BottomNavigation/BottomNavigation';
 import { useAuth } from '../hooks/useAuth';
 import { partnerService } from '../services/partnerService';
@@ -11,8 +12,9 @@ import { partnerService } from '../services/partnerService';
 export default function AppLayout({ title, children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const menuItems = user?.role === 'ADMIN' ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
 
   useEffect(() => {
     let active = true;
@@ -62,7 +64,23 @@ export default function AppLayout({ title, children }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <strong style={{ fontSize: '1.05rem', color: 'var(--dl-primary-dark)' }}>DeliveryLog Menu</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <ProfileAvatar
+                  fullName={user?.fullName || 'Partner'}
+                  photoUrl={user?.profilePhotoUrl}
+                  size={34}
+                  borderRadius="10px"
+                  fontSize="0.9rem"
+                />
+                <div>
+                  <strong style={{ fontSize: '0.96rem', color: 'var(--dl-primary-dark)', display: 'block' }}>
+                    {user?.fullName || 'DeliveryLog Menu'}
+                  </strong>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--dl-text-muted)' }}>
+                    {user?.partnerCode || 'Partner'}
+                  </span>
+                </div>
+              </div>
               <button
                 type="button"
                 className="dl-btn dl-btn-outline dl-btn-sm"
@@ -73,7 +91,7 @@ export default function AppLayout({ title, children }) {
               </button>
             </div>
 
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            {menuItems.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}

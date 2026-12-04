@@ -42,10 +42,11 @@ public class OrderController {
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "ALL") String status,
             @RequestParam(defaultValue = "ALL") String timing,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(orderService.getOrderHistory(partner.getId(), status, timing, page, size));
+        return ResponseEntity.ok(orderService.getOrderHistory(partner.getId(), status, timing, q, page, size));
     }
 
     @GetMapping("/rejection-reasons")

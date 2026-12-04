@@ -7,6 +7,14 @@ public final class DashboardDtos {
 
     private DashboardDtos() {}
 
+    public record PerformanceMetrics(
+        double completionRatePct,
+        double onTimeRatePct,
+        double cancellationRatePct,
+        int averageDeliveryMinutes,
+        long cancelledOrRejectedCount
+    ) {}
+
     public record DashboardSummaryResponse(
         PartnerDtos.ProfileResponse partner,
         long newAssignmentsCount,
@@ -19,6 +27,7 @@ public final class DashboardDtos {
         long unreadNotificationsCount,
         PartnerDtos.ShiftResponse activeShift,
         List<OrderDtos.OrderResponse> recentAssignments,
-        List<OrderDtos.OrderResponse> activeOrders
+        List<OrderDtos.OrderResponse> activeOrders,
+        PerformanceMetrics performance
     ) {}
 }

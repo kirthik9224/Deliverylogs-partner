@@ -3,12 +3,21 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import ProtectedRoute from '../routes/ProtectedRoute';
+import PaginationBar from '../components/PaginationBar/PaginationBar';
 import WelcomePage from '../pages/Welcome/WelcomePage';
 import LoginPage from '../pages/Login/LoginPage';
 import ProfilePage from '../pages/Profile/ProfilePage';
+import ComplaintsPage from '../pages/Complaints/ComplaintsPage';
+import AdminPage from '../pages/Admin/AdminPage';
 import { partnerService } from '../services/partnerService';
+import { orderService } from '../services/orderService';
 import { getNextOrderAction, formatCurrency } from '../utils/formatters';
-import { validatePhoneNumber, validateProfilePhotoFile, MAX_PROFILE_PHOTO_BYTES } from '../utils/validators';
+import {
+  validatePasswordStrength,
+  validatePhoneNumber,
+  validateProfilePhotoFile,
+  MAX_PROFILE_PHOTO_BYTES,
+} from '../utils/validators';
 
 describe('DeliveryLog Frontend', () => {
   beforeEach(() => {
@@ -160,5 +169,109 @@ describe('DeliveryLog Frontend', () => {
 
     expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
     expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it('validates strong passwords and PaginationBar controls', () => {
+    expect(validatePasswordStrength('short1').valid).toBe(false);
+    expect(validatePasswordStrength('lowercase1').valid).toBe(false);
+    expect(validatePasswordStrength('NoDigitsHere').valid).toBe(false);
+    expect(validatePasswordStrength('StrongPass1').valid).toBe(true);
+
+    const onPageChange = vi.fn();
+    render(<PaginationBar page={0} totalPages={3} totalElements={25} onPageChange={onPageChange} />);
+    expect(screen.getByRole('button', { name: /previous/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+  });
+
+  it('hides admin escalation controls from PARTNER role on ComplaintsPage', async () => {
+    localStorage.setItem(
+      'deliverylog_auth',
+      JSON.stringify({
+        accessToken: 'fake-token',
+        user: { partnerId: 1, fullName: 'Arjun', role: 'PARTNER', partnerCode: 'DL-IND-1042' },
+      })
+    );
+    vi.spyOn(partnerService, 'getNotifications').mockResolvedValue({ unreadCount: 0 });
+    vi.spyOn(partnerService, 'getProblemCatalog').mockResolvedValue([]);
+    vi.spyOn(orderService, 'getHistory').mockResolvedValue({ content: [] });
+    vi.spyOn(partnerService, 'getComplaints').mockResolvedValue([
+      {
+        id: 10,
+        complaintNumber: 'CMP-TEST-1',
+        problemName: 'Missing Items',
+        category: 'Order Issues',
+        customerName: 'Sneha',
+        description: 'Missing item',
+        workflowStage: 'CUSTOMER_RAISED',
+        salaryImpactType: 'PENALTY',
+        salaryImpactAmount: 30,
+        createdAt: new Date().toISOString(),
+        messages: [],
+      },
+    ]);
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/complaints']}>
+          <ComplaintsPage />
+        </MemoryRouter>
+      </AuthProvider>
+    );
+
+    expect(await screen.findByText(/operations review in progress/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /run company analysis/i })).not.toBeInTheDocument();
+  });
+
+  it('allows ADMIN to issue a single-use password reset token on AdminPage Partners tab', async () => {
+    localStorage.setItem(
+      'deliverylog_auth',
+      JSON.stringify({
+        accessToken: 'fake-admin-token',
+        user: { partnerId: 99, fullName: 'Operations Admin', role: 'ADMIN', partnerCode: 'DL-ADM-0001' },
+      })
+    );
+    vi.spyOn(partnerService, 'getNotifications').mockResolvedValue({ unreadCount: 0 });
+    vi.spyOn(partnerService, 'adminGetComplaints').mockResolvedValue([]);
+    vi.spyOn(partnerService, 'adminGetSupportTickets').mockResolvedValue([]);
+    vi.spyOn(partnerService, 'adminGetPartners').mockResolvedValue([
+      {
+        userId: 7,
+        partnerId: 7,
+        partnerCode: 'DL-IND-1042',
+        fullName: 'Arjun Sharma',
+        email: 'arjun.sharma@deliverylog.demo',
+        role: 'PARTNER',
+        city: 'Bengaluru',
+        deliveryZone: 'Indiranagar',
+        vehicleType: 'Electric Scooter',
+        vehicleNumber: 'KA-01-EV-4829',
+        availabilityStatus: 'ONLINE',
+        rating: 4.92,
+        totalCompletedDeliveries: 3,
+      },
+    ]);
+    const resetSpy = vi.spyOn(partnerService, 'adminIssueResetToken').mockResolvedValue({
+      resetToken: 'reset-tok-xyz-123',
+      expiresAt: new Date(Date.now() + 900000).toISOString(),
+      message: 'Single-use password reset token generated',
+    });
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/admin']}>
+          <AdminPage />
+        </MemoryRouter>
+      </AuthProvider>
+    );
+
+    const partnersTab = await screen.findByRole('button', { name: /partners \(1\)/i });
+    fireEvent.click(partnersTab);
+
+    const issueBtn = await screen.findByRole('button', { name: /issue reset token/i });
+    fireEvent.click(issueBtn);
+
+    expect(resetSpy).toHaveBeenCalledWith(7);
+    expect(await screen.findByTestId('reset-token-7')).toHaveTextContent('reset-tok-xyz-123');
   });
 });

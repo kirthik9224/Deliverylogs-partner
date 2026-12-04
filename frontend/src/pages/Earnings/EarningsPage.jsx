@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Award, Gift, IndianRupee, PackageCheck, Wallet } from 'lucide-react';
+import { Award, Download, Gift, IndianRupee, PackageCheck, Wallet } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import DashboardCard from '../../components/DashboardCard/DashboardCard';
 import EarningsCard from '../../components/EarningsCard/EarningsCard';
 import Loading from '../../components/Loading/Loading';
+import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { earningsService } from '../../services/earningsService';
 import { getErrorMessage } from '../../services/api';
 import { formatCurrency, formatDateOnly, getStatusBadgeClass } from '../../utils/formatters';
@@ -13,21 +14,22 @@ const RANGES = ['TODAY', 'WEEK', 'MONTH', 'ALL'];
 export default function EarningsPage() {
   const [range, setRange] = useState('WEEK');
   const [summary, setSummary] = useState(null);
-  const [history, setHistory] = useState([]);
+  const [historyPage, setHistoryPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [payouts, setPayouts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
   const [error, setError] = useState('');
 
-  const loadEarnings = useCallback(async () => {
+  const loadEarnings = useCallback(async (page = 0) => {
     setError('');
     try {
       const [sumRes, histRes, payRes] = await Promise.all([
         earningsService.getSummary(range),
-        earningsService.getHistory(range, 0, 20),
+        earningsService.getHistory(range, page, 10),
         earningsService.getPayouts(),
       ]);
       setSummary(sumRes);
-      setHistory(histRes.content || []);
+      setHistoryPage(histRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
       setPayouts(payRes || []);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load earnings data.'));
@@ -37,8 +39,28 @@ export default function EarningsPage() {
   }, [range]);
 
   useEffect(() => {
-    loadEarnings();
+    loadEarnings(0);
   }, [loadEarnings]);
+
+  const handleDownloadCsv = async () => {
+    setDownloadingCsv(true);
+    setError('');
+    try {
+      const blob = await earningsService.exportStatementCsv(range);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `deliverylog-earnings-${range.toLowerCase()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not download earnings statement.'));
+    } finally {
+      setDownloadingCsv(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -59,10 +81,10 @@ export default function EarningsPage() {
         </div>
       )}
 
-      {/* Date Range Filters */}
+      {/* Date Range Filters & Statement Export */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
         <h2 className="dl-section-title" style={{ margin: 0 }}>Earnings Overview</h2>
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
           {RANGES.map((r) => (
             <button
               key={r}
@@ -73,6 +95,14 @@ export default function EarningsPage() {
               {r}
             </button>
           ))}
+          <button
+            type="button"
+            className="dl-btn dl-btn-secondary dl-btn-sm"
+            onClick={handleDownloadCsv}
+            disabled={downloadingCsv}
+          >
+            <Download size={14} /> {downloadingCsv ? 'Exporting...' : 'Export CSV'}
+          </button>
         </div>
       </div>
 
@@ -214,7 +244,7 @@ export default function EarningsPage() {
       {/* Per-Order Earnings History */}
       <section>
         <h2 className="dl-section-title">Per-Order Earnings Breakdown</h2>
-        {history.length === 0 ? (
+        {(historyPage.content || []).length === 0 ? (
           <div className="dl-empty-state">
             <Wallet size={34} style={{ color: 'var(--dl-secondary)' }} />
             <h3>No Earnings Recorded in Selected Range</h3>
@@ -222,9 +252,16 @@ export default function EarningsPage() {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {history.map((item) => (
+            {historyPage.content.map((item) => (
               <EarningsCard key={item.id} item={item} />
             ))}
+            <PaginationBar
+              page={historyPage.page || 0}
+              totalPages={historyPage.totalPages || 0}
+              totalElements={historyPage.totalElements || 0}
+              onPageChange={(nextPage) => loadEarnings(nextPage)}
+              disabled={loading}
+            />
           </div>
         )}
       </section>

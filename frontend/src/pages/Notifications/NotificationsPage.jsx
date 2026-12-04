@@ -3,18 +3,19 @@ import { Bell, CheckCheck } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import NotificationCard from '../../components/NotificationCard/NotificationCard';
 import Loading from '../../components/Loading/Loading';
+import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
 
 export default function NotificationsPage() {
-  const [data, setData] = useState({ content: [], unreadCount: 0 });
+  const [data, setData] = useState({ content: [], unreadCount: 0, page: 0, totalPages: 0, totalElements: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadNotifications = useCallback(async () => {
+  const loadNotifications = useCallback(async (page = 0) => {
     setError('');
     try {
-      const res = await partnerService.getNotifications(0, 30);
+      const res = await partnerService.getNotifications(page, 15);
       setData(res);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load notifications.'));
@@ -24,13 +25,13 @@ export default function NotificationsPage() {
   }, []);
 
   useEffect(() => {
-    loadNotifications();
+    loadNotifications(0);
   }, [loadNotifications]);
 
   const handleMarkRead = async (id) => {
     try {
       await partnerService.markNotificationRead(id);
-      await loadNotifications();
+      await loadNotifications(data.page || 0);
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -39,7 +40,7 @@ export default function NotificationsPage() {
   const handleMarkAll = async () => {
     try {
       await partnerService.markAllNotificationsRead();
-      await loadNotifications();
+      await loadNotifications(data.page || 0);
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -86,6 +87,13 @@ export default function NotificationsPage() {
           {data.content.map((n) => (
             <NotificationCard key={n.id} notification={n} onMarkRead={handleMarkRead} />
           ))}
+          <PaginationBar
+            page={data.page || 0}
+            totalPages={data.totalPages || 0}
+            totalElements={data.totalElements || 0}
+            onPageChange={(nextPage) => loadNotifications(nextPage)}
+            disabled={loading}
+          />
         </div>
       )}
     </AppLayout>

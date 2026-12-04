@@ -13,6 +13,7 @@ import com.deliverylog.repository.DeliveryPartnerRepository;
 import com.deliverylog.repository.ShiftRepository;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -133,6 +134,55 @@ public class ShiftService {
                 "Shift Completed",
                 "Shift \"" + shift.getShiftTitle() + "\" ended. Logged " + minutes + " working minutes.");
 
+        return mapper.toShiftResponse(shift);
+    }
+
+    @Transactional
+    public PartnerDtos.ShiftResponse scheduleShift(
+            DeliveryPartner partner, PartnerDtos.ScheduleShiftRequest request) {
+        if (!request.scheduledEnd().isAfter(request.scheduledStart())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Shift end time must be after start time");
+        }
+        List<Shift> overlaps = shiftRepository.findOverlappingShifts(
+                partner.getId(),
+                EnumSet.of(ShiftStatus.SCHEDULED, ShiftStatus.ACTIVE),
+                request.scheduledStart(),
+                request.scheduledEnd());
+        if (!overlaps.isEmpty()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Shift overlaps with an existing scheduled or active shift");
+        }
+
+        Shift shift = new Shift();
+        shift.setPartner(partner);
+        shift.setShiftTitle(request.shiftTitle().trim());
+        shift.setScheduledStart(request.scheduledStart());
+        shift.setScheduledEnd(request.scheduledEnd());
+        shift.setStatus(ShiftStatus.SCHEDULED);
+        shift.setWorkingMinutes(0);
+        if (request.notes() != null && !request.notes().isBlank()) {
+            shift.setNotes(request.notes().trim());
+        }
+        shift = shiftRepository.save(shift);
+        return mapper.toShiftResponse(shift);
+    }
+
+    @Transactional
+    public PartnerDtos.ShiftResponse cancelShift(DeliveryPartner partner, Long shiftId) {
+        Shift shift = shiftRepository.findById(shiftId)
+                .filter(s -> s.getPartner().getId().equals(partner.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Scheduled shift not found"));
+        if (shift.getStatus() != ShiftStatus.SCHEDULED) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Only scheduled shifts can be cancelled");
+        }
+        shift.setStatus(ShiftStatus.CANCELLED);
+        shift = shiftRepository.save(shift);
+
+        notificationService.createNotification(
+                partner.getUser(),
+                null,
+                NotificationCategory.SHIFT,
+                "Shift Cancelled",
+                "Scheduled shift \"" + shift.getShiftTitle() + "\" was cancelled.");
         return mapper.toShiftResponse(shift);
     }
 }

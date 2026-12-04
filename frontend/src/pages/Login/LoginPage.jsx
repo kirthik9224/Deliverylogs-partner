@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Mail, Truck, KeyRound } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { authService } from '../../services/authService';
 import { getErrorMessage } from '../../services/api';
+import { validatePasswordStrength } from '../../utils/validators';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -18,7 +19,11 @@ export default function LoginPage() {
 
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [resetMode, setResetMode] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
   const [forgotMessage, setForgotMessage] = useState('');
+  const [forgotError, setForgotError] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -53,13 +58,39 @@ export default function LoginPage() {
 
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
+    setForgotError('');
+    setForgotMessage('');
+    if (resetMode) {
+      if (!resetToken.trim()) {
+        setForgotError('Please enter your password reset token.');
+        return;
+      }
+      const pwCheck = validatePasswordStrength(resetNewPassword);
+      if (!pwCheck.valid) {
+        setForgotError(pwCheck.error);
+        return;
+      }
+      setForgotLoading(true);
+      try {
+        const res = await authService.resetPassword(resetToken.trim(), resetNewPassword);
+        setForgotMessage(res.message);
+        setResetToken('');
+        setResetNewPassword('');
+      } catch (err) {
+        setForgotError(getErrorMessage(err));
+      } finally {
+        setForgotLoading(false);
+      }
+      return;
+    }
+
     if (!forgotIdentifier.trim()) return;
     setForgotLoading(true);
     try {
       const res = await authService.forgotPassword(forgotIdentifier.trim());
       setForgotMessage(res.message);
     } catch (err) {
-      setForgotMessage(getErrorMessage(err));
+      setForgotError(getErrorMessage(err));
     } finally {
       setForgotLoading(false);
     }
@@ -227,34 +258,84 @@ export default function LoginPage() {
       {showForgotModal && (
         <div className="dl-modal-backdrop" onClick={() => setShowForgotModal(false)}>
           <div className="dl-modal" onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>Reset Password</h2>
+            <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>
+              {resetMode ? 'Set New Password' : 'Reset Password'}
+            </h2>
             <p style={{ margin: '0 0 14px', fontSize: '0.86rem', color: 'var(--dl-text-muted)' }}>
-              Enter your registered email address or mobile number to request password reset instructions.
+              {resetMode
+                ? 'Enter the single-use reset token provided by Operations along with your new password.'
+                : 'Enter your registered email address or mobile number to request password reset instructions.'}
             </p>
             <form onSubmit={handleForgotSubmit}>
-              <div className="dl-field">
-                <label className="dl-label" htmlFor="forgot-id">Email or Mobile Number</label>
-                <input
-                  id="forgot-id"
-                  className="dl-input"
-                  value={forgotIdentifier}
-                  onChange={(e) => setForgotIdentifier(e.target.value)}
-                  placeholder="partner@example.com"
-                  required
-                />
-              </div>
+              {!resetMode ? (
+                <div className="dl-field">
+                  <label className="dl-label" htmlFor="forgot-id">Email or Mobile Number</label>
+                  <input
+                    id="forgot-id"
+                    className="dl-input"
+                    value={forgotIdentifier}
+                    onChange={(e) => setForgotIdentifier(e.target.value)}
+                    placeholder="partner@example.com"
+                    required
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="dl-field">
+                    <label className="dl-label" htmlFor="reset-token-input">Reset Token</label>
+                    <input
+                      id="reset-token-input"
+                      className="dl-input"
+                      value={resetToken}
+                      onChange={(e) => setResetToken(e.target.value)}
+                      placeholder="Paste single-use reset token"
+                      required
+                    />
+                  </div>
+                  <div className="dl-field">
+                    <label className="dl-label" htmlFor="reset-new-pw">New Password</label>
+                    <input
+                      id="reset-new-pw"
+                      type="password"
+                      className="dl-input"
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      placeholder="Min 8 chars (A-Z, a-z, 0-9)"
+                      required
+                    />
+                  </div>
+                </>
+              )}
+              {forgotError && (
+                <div className="dl-alert dl-alert-danger" style={{ marginBottom: '12px' }}>
+                  {forgotError}
+                </div>
+              )}
               {forgotMessage && (
                 <div className="dl-alert dl-alert-info" style={{ marginBottom: '12px' }}>
                   {forgotMessage}
                 </div>
               )}
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                <button type="button" className="dl-btn dl-btn-outline" onClick={() => setShowForgotModal(false)}>
-                  Close
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  style={{ background: 'none', border: 'none', color: 'var(--dl-primary)', fontWeight: 600, padding: 0, fontSize: '0.84rem' }}
+                  onClick={() => {
+                    setResetMode((v) => !v);
+                    setForgotError('');
+                    setForgotMessage('');
+                  }}
+                >
+                  {resetMode ? 'Back to Request Reset' : 'Have a reset token?'}
                 </button>
-                <button type="submit" className="dl-btn dl-btn-primary" disabled={forgotLoading}>
-                  {forgotLoading ? 'Submitting...' : 'Request Reset'}
-                </button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="button" className="dl-btn dl-btn-outline" onClick={() => setShowForgotModal(false)}>
+                    Close
+                  </button>
+                  <button type="submit" className="dl-btn dl-btn-primary" disabled={forgotLoading}>
+                    {forgotLoading ? 'Submitting...' : resetMode ? 'Update Password' : 'Request Reset'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

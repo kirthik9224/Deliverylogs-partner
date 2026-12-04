@@ -11,6 +11,7 @@ import {
   Bell,
   HelpCircle,
   User,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -27,3 +28,5 @@ export const NAV_ITEMS = [
   { to: '/support', label: 'Support', icon: HelpCircle },
   { to: '/profile', label: 'Profile', icon: User },
 ];
+
+export const ADMIN_NAV_ITEM = { to: '/admin', label: 'Admin Operations', icon: ShieldCheck };

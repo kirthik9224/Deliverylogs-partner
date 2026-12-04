@@ -1,11 +1,12 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { LogOut, Truck } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { NAV_ITEMS } from './navItems';
+import { NAV_ITEMS, ADMIN_NAV_ITEM } from './navItems';
 
 export default function Sidebar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const items = user?.role === 'ADMIN' ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
 
   return (
     <aside
@@ -57,7 +58,7 @@ export default function Sidebar() {
       </div>
 
       <nav style={{ flex: 1, padding: '14px 12px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        {items.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}

@@ -1,114 +1,78 @@
-# DeliveryLog – Delivery Partner Management & Order Tracking Platform
+# DeliveryLog — Delivery Partner Operations, Earnings & Complaint Platform
 
-DeliveryLog is a full-stack delivery partner management and order tracking platform built with **React + Vite**, **Java 21 / Spring Boot 3.5**, **Spring Security + JWT**, **Flyway**, and **MySQL 8**.
+DeliveryLog is a full-stack multi-platform delivery partner management, live order tracking, earnings/wallet ledger, shift scheduling, and 4-stage complaint resolution platform built with **React 18 + Vite 6**, **Spring Boot 3.5.12 (Java 21)**, **Flyway (`V1`–`V5`)**, **Docker**, and **TiDB Cloud Starter**.
 
----
+## Live Production URLs
 
-## Key Capabilities
-
-- **15 Responsive Screens:** Splash, Welcome, Login (email/mobile, show/hide password, remember me, forgot password), Registration, Home Dashboard, Order Assignment (Accept / Reject with reason), Live Order Tracking (8-state machine + Demo GPS / Device Geolocation), Delivery Completion (proof upload & confirmation code + Earnings confirmation), Account Linking (Zomato, Swiggy, Amazon demo adapters), Profile, My Shifts, Support & FAQs, My Earnings (charts, payouts, range filters), Delivery History, and Notifications.
-- **State-Driven Order Lifecycle:** Strictly enforces `ASSIGNED -> ACCEPTED -> NAVIGATING_TO_PICKUP -> ARRIVED_AT_PICKUP -> PICKUP_CONFIRMED -> IN_TRANSIT -> ARRIVED_AT_DROPOFF -> DELIVERED` (plus `REJECTED` / `CANCELLED`), rejecting invalid jumps with HTTP 400.
-- **Normalized 14-Table MySQL Schema:** Managed by Flyway (`V1__init_schema.sql`, `V2__seed_demo_data.sql`) with JPA entities, foreign keys, unique constraints, indexes, and automatic initial demo dataset (`DemoDataSeeder`).
-- **Mobile-First & Desktop Adaptive UI:** Desktop left sidebar + top header; mobile bottom navigation + slide-over menu using brand palette (`#45749B`, `#8FACC3`, `#FFFFFF`, `#F5F8FA`, `#222222`, `#DCE3E8`).
+- **Frontend (GitHub Pages):** https://kirthik9224.github.io/Deliverylogs-partner/
+- **Backend API (Render):** https://deliverylog-backend.onrender.com/api
+- **Backend Health:** https://deliverylog-backend.onrender.com/actuator/health
 
 ---
 
-## Project Structure
+## Core Architecture & Features
 
-```text
-deliverylog/
-├── backend/                  # Spring Boot 3.5 REST API, Security, JPA, Flyway, Tests
-│   ├── src/main/java/com/deliverylog/
-│   ├── src/main/resources/
-│   │   ├── db/migration/     # Flyway V1 schema & V2 seed data
-│   │   ├── application.yml
-│   │   ├── application-dev.yml
-│   │   ├── application-prod.yml
-│   │   └── application-h2.yml
-│   ├── Dockerfile
-│   └── pom.xml
-├── frontend/                 # React 18 + Vite SPA
-│   ├── src/
-│   │   ├── components/       # Navbar, Sidebar, BottomNavigation, Cards, MapTracker, Loading
-│   │   ├── context/          # AuthContext
-│   │   ├── layouts/          # AppLayout (responsive shell)
-│   │   ├── pages/            # All 15 screens
-│   │   ├── routes/           # ProtectedRoute
-│   │   ├── services/         # Axios + JWT refresh interceptors
-│   │   └── styles/           # Brand CSS tokens & global styles
-│   ├── e2e/                  # Playwright E2E spec
-│   ├── netlify.toml
-│   └── public/_redirects
-├── docs/
-│   ├── DATABASE_ER_DIAGRAM.md
-│   ├── API_DOCUMENTATION.md
-│   └── DEPLOYMENT_GUIDE.md
-├── .env.example
-├── render.yaml
-└── DEVELOPMENT_PROGRESS.md
-```
+- **Partner Onboarding & Auth Hardening (`V5`):** Strong-password enforcement (8+ chars, upper/lower/digit), JWT Bearer tokens with unique `jti` identifiers, SHA-256 hashed refresh-token rotation & revocation (`POST /api/auth/logout`), single-use 15-minute password reset tokens (`POST /api/auth/reset-password`), and IP-based sliding-window auth rate limiting.
+- **Role-Based Access Control (`PARTNER` & `ADMIN`):** Partner routes scoped strictly to the authenticated partner; Staff Operations Admin Console (`/admin` -> `/api/admin/**`) guarded by `@PreAuthorize("hasRole('ADMIN')")` for complaint analysis/escalation, penalty waivers, support ticket lifecycle transitions, and partner password-reset token issuance.
+- **Order Lifecycle State Machine & Live Tracking:** Enforced `ASSIGNED -> ACCEPTED -> NAVIGATING_TO_PICKUP -> ARRIVED_AT_PICKUP -> PICKUP_CONFIRMED -> IN_TRANSIT -> ARRIVED_AT_DROPOFF -> DELIVERED` (or `REJECTED` / `CANCELLED`), batch query loading (eliminating N+1 queries), completion proof storage, and Demo/Device GPS route tracking via OpenStreetMap / Leaflet.
+- **Financial Integrity, Earnings & Wallet:** Pessimistic row-level database locking (`PESSIMISTIC_WRITE`) on wallet debits/credits, paginated searchable transaction ledger (`/api/wallet/transactions?q=&from=&to=`), CSV earnings statement export (`/api/earnings/export`) with spreadsheet formula neutralization, and issue-aware salary simulation.
+- **Shift Scheduling & Support Help Desk:** Overlap-protected shift scheduling (`409 Conflict` detection) with cancellation (`PATCH /api/shifts/{id}/cancel`), 53 standardized complaint problems across 10 categories, and structured support ticket resolution lifecycle.
+- **Durable Partner Profile Photos (`V4`):** Magic-byte validated PNG/JPEG photo uploads (up to 2 MB) stored in TiDB/MySQL `MEDIUMBLOB` (`partner_profile_photos`) alongside 10-digit Indian mobile validation (`^[6-9]\d{9}$`).
+- **Observability & OpenAPI:** `X-Request-Id` MDC correlation filter, strict `CSP` / `X-Frame-Options: DENY` / `Referrer-Policy` headers, and interactive OpenAPI docs at `/swagger-ui.html` (`/v3/api-docs`).
 
 ---
 
-## Local Installation & Running
+## Tech Stack
 
-### 1. Environment Setup
-Copy `.env.example` to `.env` and fill in your local MySQL 8 password and a random 32+ character `JWT_SECRET`.
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, Vite 6, React Router 6, Lucide Icons, Leaflet, Vitest + Testing Library |
+| Backend | Java 21, Spring Boot 3.5.12, Maven Wrapper (`./mvnw`), Spring Security + JJWT, Spring Data JPA, Springdoc OpenAPI |
+| Database | TiDB Cloud Starter (Prod), MySQL 8 (Dev), H2 MySQL-mode (Local/Test), Flyway `V1`–`V5` (23 tables) |
+| Deployment | Docker multi-stage build (Render), GitHub Pages, GitHub Actions CI/CD |
 
-### 2. Backend (Spring Boot + MySQL 8)
+---
+
+## Local Quickstart
+
+### 1. Backend (H2 In-Memory Profile — Zero External DB Required)
+
 ```powershell
 cd backend
-$env:JAVA_HOME="C:\Program Files\Java\jdk-25.0.2"
-$env:DB_PASSWORD="your_mysql_password"
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd test
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"
 ```
-> For an instant zero-config local preview using H2 in MySQL compatibility mode without MySQL credentials:
-> `.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=h2`
 
-### 3. Frontend (React + Vite)
+Backend runs at `http://localhost:8080` (`http://localhost:8080/actuator/health`, `http://localhost:8080/swagger-ui.html`).
+
+### 2. Frontend (Vite Dev Server)
+
 ```powershell
 cd frontend
 npm install
+npm test
 npm run dev
 ```
-Open `http://localhost:5173`.
 
-### Demo Credentials (Seeded on Empty Database)
-- **Email / Mobile:** `arjun.sharma@deliverylog.demo` or `+919876543210`
-- **Password:** `Demo@123`
+Frontend runs at `http://localhost:5173`.
 
----
+### 3. Seeded Demo Accounts (Local H2 & Demo Seeder)
 
-## Testing & Production Builds
-
-- **Backend Unit & Integration Tests (JUnit 5 + Mockito + MockMvc):**
-  ```powershell
-  cd backend
-  .\mvnw.cmd test -B
-  ```
-- **Frontend Unit Tests (Vitest + Testing Library):**
-  ```powershell
-  cd frontend
-  npm test
-  ```
-- **Playwright E2E Tests (requires running frontend & backend):**
-  ```powershell
-  cd frontend
-  npx playwright install chromium
-  npm run test:e2e
-  ```
-- **Production Builds:**
-  - Frontend: `cd frontend && npm run build` (`frontend/dist`)
-  - Backend: `cd backend && .\mvnw.cmd package -DskipTests` (`backend/target/deliverylog-backend-1.0.0.jar`)
+| Role | Email | Mobile | Password |
+|---|---|---|---|
+| Partner | `arjun.sharma@deliverylog.demo` | `9876543210` | `Demo@123` |
+| Admin | `admin@deliverylog.demo` | `9876500001` | `Admin@123` |
 
 ---
 
-## Documentation Index
-- [Database ER Diagram](docs/DATABASE_ER_DIAGRAM.md)
-- [API & State Machine Documentation](docs/API_DOCUMENTATION.md)
-- [Deployment & Operations Guide](docs/DEPLOYMENT_GUIDE.md)
-- [TiDB Cloud Database Setup](docs/TIDB_DATABASE_SETUP.md)
-- [Render Backend Setup](docs/RENDER_BACKEND_SETUP.md)
-- [Production Environment Variables](docs/PRODUCTION_ENV_VARIABLES.md)
-- [Deployment Test Report](docs/DEPLOYMENT_TEST_REPORT.md)
-- [Development Progress Log](DEVELOPMENT_PROGRESS.md)
+## Project Structure & Docs
+
+- `backend/` — Spring Boot 3 REST API, Flyway migrations (`V1`–`V5`), Dockerfile, and JUnit 5 integration/unit suite.
+- `frontend/` — React 18 SPA across 18 routed pages (including `/admin`), shared pagination/layout components, and Vitest suite.
+- `docs/`
+  - [API Documentation](docs/API_DOCUMENTATION.md)
+  - [Database Design & ER Diagram](docs/DATABASE_ER_DIAGRAM.md)
+  - [Security Architecture](docs/SECURITY_ARCHITECTURE.md)
+  - [Testing Guide](docs/TESTING_GUIDE.md)
+  - [Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
+  - [Release Notes](docs/RELEASE_NOTES.md)

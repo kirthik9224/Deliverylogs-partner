@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +56,17 @@ public class ComplaintService {
 
     @Transactional(readOnly = true)
     public List<ComplaintDtos.ComplaintResponse> getComplaints(Long partnerId, String stageFilter, String categoryFilter) {
-        return complaintRepository.findByPartnerIdOrderByCreatedAtDesc(partnerId).stream()
+        return filterComplaints(complaintRepository.findByPartnerIdOrderByCreatedAtDesc(partnerId), stageFilter, categoryFilter);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComplaintDtos.ComplaintResponse> getAllComplaints(String stageFilter, String categoryFilter) {
+        return filterComplaints(complaintRepository.findAllByOrderByCreatedAtDesc(), stageFilter, categoryFilter);
+    }
+
+    private List<ComplaintDtos.ComplaintResponse> filterComplaints(
+            List<Complaint> source, String stageFilter, String categoryFilter) {
+        return source.stream()
                 .filter(c -> stageFilter == null || stageFilter.isBlank() || "ALL".equalsIgnoreCase(stageFilter)
                         || c.getWorkflowStage().name().equalsIgnoreCase(stageFilter.trim()))
                 .filter(c -> categoryFilter == null || categoryFilter.isBlank() || "ALL".equalsIgnoreCase(categoryFilter)
@@ -112,12 +123,12 @@ public class ComplaintService {
     }
 
     /**
-     * Stage 2: Company operations team analyzes the customer complaint before escalating.
+     * Stage 2: Company operations team (ADMIN) analyzes the customer complaint before escalating.
      */
     @Transactional
     public ComplaintDtos.ComplaintResponse analyzeByCompany(
-            DeliveryPartner partner, Long complaintId, ComplaintDtos.CompanyAnalyzeRequest request) {
-        Complaint c = getOwnedComplaint(partner.getId(), complaintId);
+            Long complaintId, ComplaintDtos.CompanyAnalyzeRequest request) {
+        Complaint c = getComplaintForAdmin(complaintId);
         if (c.getWorkflowStage() != ComplaintStage.CUSTOMER_RAISED) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Only CUSTOMER_RAISED complaints can enter company analysis");
         }
@@ -132,16 +143,17 @@ public class ComplaintService {
     }
 
     /**
-     * Stage 3: Company authorities escalate the analyzed problem as an official ticket onto the Delivery Partner.
+     * Stage 3: Company authorities (ADMIN) escalate the analyzed problem onto the Delivery Partner.
      */
     @Transactional
     public ComplaintDtos.ComplaintResponse escalateToPartner(
-            DeliveryPartner partner, Long complaintId, ComplaintDtos.AuthorityEscalateRequest request) {
-        Complaint c = getOwnedComplaint(partner.getId(), complaintId);
+            Long complaintId, ComplaintDtos.AuthorityEscalateRequest request) {
+        Complaint c = getComplaintForAdmin(complaintId);
         if (c.getWorkflowStage() != ComplaintStage.COMPANY_ANALYZING
                 && c.getWorkflowStage() != ComplaintStage.CUSTOMER_RAISED) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Complaint must be raised/analyzed before escalation to partner");
         }
+        DeliveryPartner targetPartner = c.getPartner();
         String authority = request.authorityName() != null && !request.authorityName().isBlank()
                 ? request.authorityName().trim() : "Operations Authority";
         c.setWorkflowStage(ComplaintStage.ESCALATED_TO_PARTNER);
@@ -160,7 +172,7 @@ public class ComplaintService {
                 "Ticket escalated to Delivery Partner: " + c.getAuthorityNotes(), null);
 
         notificationService.createNotification(
-                partner.getUser(),
+                targetPartner.getUser(),
                 c.getOrder(),
                 NotificationCategory.DELIVERY_UPDATE,
                 "Authority Ticket Escalated: " + c.getComplaintNumber(),
@@ -170,45 +182,48 @@ public class ComplaintService {
     }
 
     /**
-     * Stage 4a: Delivery partner communicates via Chat or Call ONLY after company authorities escalate the ticket.
+     * Stage 4a: Authenticated partner or admin communicates via Chat or Call ONLY after authority escalation.
      */
     @Transactional
     public ComplaintDtos.ComplaintResponse addMessageOrCall(
-            DeliveryPartner partner, Long complaintId, ComplaintDtos.AddComplaintMessageRequest request) {
-        Complaint c = getOwnedComplaint(partner.getId(), complaintId);
+            DeliveryPartner actorPartner, boolean isAdmin, Long complaintId, ComplaintDtos.AddComplaintMessageRequest request) {
+        Complaint c = isAdmin
+                ? getComplaintForAdmin(complaintId)
+                : getOwnedComplaint(actorPartner.getId(), complaintId);
         if (c.getWorkflowStage() != ComplaintStage.ESCALATED_TO_PARTNER
                 && c.getWorkflowStage() != ComplaintStage.PARTNER_IN_PROGRESS) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Delivery partner can only chat or call once company authorities escalate this ticket");
         }
-        if (c.getWorkflowStage() == ComplaintStage.ESCALATED_TO_PARTNER) {
+        if (!isAdmin && c.getWorkflowStage() == ComplaintStage.ESCALATED_TO_PARTNER) {
             c.setWorkflowStage(ComplaintStage.PARTNER_IN_PROGRESS);
             c = complaintRepository.save(c);
         }
 
         String channel = "CALL".equalsIgnoreCase(request.channelType()) ? "CALL" : "CHAT";
-        String senderRole = request.senderRole() != null && !request.senderRole().isBlank()
-                ? request.senderRole().trim().toUpperCase() : "PARTNER";
-        String senderName = switch (senderRole) {
-            case "CUSTOMER" -> c.getCustomerName() != null ? c.getCustomerName() : "Customer";
-            case "AUTHORITY" -> c.getAuthorityEscalatedBy() != null ? c.getAuthorityEscalatedBy() : "Authority";
-            default -> partner.getUser().getFullName();
-        };
+        String senderRole = isAdmin ? "AUTHORITY" : "PARTNER";
+        String senderName = actorPartner.getUser().getFullName();
 
         addSystemMessage(c, senderRole, senderName, channel, request.messageText().trim(), request.callDurationSec());
         return enrich(c);
     }
 
     /**
-     * Stage 4b: Resolve escalated ticket and settle salary/wallet impact if applicable.
+     * Stage 4b: Resolve escalated ticket and settle salary/wallet impact. Only ADMIN can waive penalties.
      */
     @Transactional
     public ComplaintDtos.ComplaintResponse resolveComplaint(
-            DeliveryPartner partner, Long complaintId, ComplaintDtos.ResolveComplaintRequest request) {
-        Complaint c = getOwnedComplaint(partner.getId(), complaintId);
+            DeliveryPartner actorPartner, boolean isAdmin, Long complaintId, ComplaintDtos.ResolveComplaintRequest request) {
+        Complaint c = isAdmin
+                ? getComplaintForAdmin(complaintId)
+                : getOwnedComplaint(actorPartner.getId(), complaintId);
         if (c.getWorkflowStage() != ComplaintStage.ESCALATED_TO_PARTNER
                 && c.getWorkflowStage() != ComplaintStage.PARTNER_IN_PROGRESS) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Only escalated partner tickets can be resolved");
+        }
+
+        if (Boolean.TRUE.equals(request.waivePenalty()) && !isAdmin) {
+            throw new AccessDeniedException("Only operations administrators can waive complaint penalties");
         }
 
         c.setWorkflowStage(ComplaintStage.RESOLVED);
@@ -220,19 +235,25 @@ public class ComplaintService {
         }
         c = complaintRepository.save(c);
 
-        walletService.applyComplaintSalaryAdjustment(partner, c, c.getSalaryImpactType(), c.getSalaryImpactAmount());
+        DeliveryPartner targetPartner = c.getPartner();
+        walletService.applyComplaintSalaryAdjustment(targetPartner, c, c.getSalaryImpactType(), c.getSalaryImpactAmount());
 
-        addSystemMessage(c, "PARTNER", partner.getUser().getFullName(), "CHAT",
+        addSystemMessage(c, isAdmin ? "AUTHORITY" : "PARTNER", actorPartner.getUser().getFullName(), "CHAT",
                 "Ticket Resolved: " + c.getResolutionNotes(), null);
 
         notificationService.createNotification(
-                partner.getUser(),
+                targetPartner.getUser(),
                 c.getOrder(),
                 NotificationCategory.PAYMENT,
                 "Complaint Resolved: " + c.getComplaintNumber(),
                 "Resolution recorded. Salary impact: " + c.getSalaryImpactType() + " ₹" + c.getSalaryImpactAmount());
 
         return enrich(c);
+    }
+
+    private Complaint getComplaintForAdmin(Long complaintId) {
+        return complaintRepository.findWithDetailsById(complaintId)
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint ticket not found"));
     }
 
     private Complaint getOwnedComplaint(Long partnerId, Long complaintId) {

@@ -2,6 +2,7 @@ package com.deliverylog.controller;
 
 import com.deliverylog.dto.ComplaintDtos;
 import com.deliverylog.entity.DeliveryPartner;
+import com.deliverylog.entity.enums.Role;
 import com.deliverylog.security.UserPrincipal;
 import com.deliverylog.service.ComplaintService;
 import com.deliverylog.service.PartnerLookupService;
@@ -9,6 +10,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -48,21 +50,19 @@ public class ComplaintController {
     }
 
     @PostMapping("/{id}/analyze")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ComplaintDtos.ComplaintResponse> analyzeByCompany(
-            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long id,
             @Valid @RequestBody ComplaintDtos.CompanyAnalyzeRequest request) {
-        DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(complaintService.analyzeByCompany(partner, id, request));
+        return ResponseEntity.ok(complaintService.analyzeByCompany(id, request));
     }
 
     @PostMapping("/{id}/escalate")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ComplaintDtos.ComplaintResponse> escalateToPartner(
-            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long id,
             @Valid @RequestBody ComplaintDtos.AuthorityEscalateRequest request) {
-        DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(complaintService.escalateToPartner(partner, id, request));
+        return ResponseEntity.ok(complaintService.escalateToPartner(id, request));
     }
 
     @PostMapping("/{id}/messages")
@@ -71,7 +71,8 @@ public class ComplaintController {
             @PathVariable Long id,
             @Valid @RequestBody ComplaintDtos.AddComplaintMessageRequest request) {
         DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(complaintService.addMessageOrCall(partner, id, request));
+        boolean isAdmin = principal.getRole() == Role.ADMIN;
+        return ResponseEntity.ok(complaintService.addMessageOrCall(partner, isAdmin, id, request));
     }
 
     @PostMapping("/{id}/resolve")
@@ -80,6 +81,7 @@ public class ComplaintController {
             @PathVariable Long id,
             @Valid @RequestBody ComplaintDtos.ResolveComplaintRequest request) {
         DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(complaintService.resolveComplaint(partner, id, request));
+        boolean isAdmin = principal.getRole() == Role.ADMIN;
+        return ResponseEntity.ok(complaintService.resolveComplaint(partner, isAdmin, id, request));
     }
 }

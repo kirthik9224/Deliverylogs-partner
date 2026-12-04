@@ -6,10 +6,13 @@ import com.deliverylog.entity.User;
 import com.deliverylog.entity.enums.NotificationCategory;
 import com.deliverylog.entity.enums.TicketPriority;
 import com.deliverylog.entity.enums.TicketStatus;
+import com.deliverylog.exception.ApiException;
+import com.deliverylog.exception.ResourceNotFoundException;
 import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.SupportTicketRepository;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +37,40 @@ public class SupportService {
         return ticketRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(mapper::toSupportTicketResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportDtos.SupportTicketResponse> getAllTickets() {
+        return ticketRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(mapper::toSupportTicketResponse)
+                .toList();
+    }
+
+    @Transactional
+    public SupportDtos.SupportTicketResponse updateTicketStatus(
+            Long ticketId, SupportDtos.UpdateTicketStatusRequest request) {
+        SupportTicket ticket = ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResourceNotFoundException("Support ticket not found"));
+        TicketStatus current = ticket.getStatus();
+        TicketStatus target = request.status();
+        if (current == TicketStatus.CLOSED && target != TicketStatus.CLOSED) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Closed support tickets cannot be reopened");
+        }
+        ticket.setStatus(target);
+        if (request.resolutionNotes() != null && !request.resolutionNotes().isBlank()) {
+            ticket.setResolutionNotes(request.resolutionNotes().trim());
+        }
+        ticket = ticketRepository.save(ticket);
+
+        notificationService.createNotification(
+                ticket.getUser(),
+                null,
+                NotificationCategory.DELIVERY_UPDATE,
+                "Support Ticket Updated: " + ticket.getTicketNumber(),
+                "Status changed to " + target.name() + (ticket.getResolutionNotes() != null
+                        ? " — " + ticket.getResolutionNotes() : ""));
+
+        return mapper.toSupportTicketResponse(ticket);
     }
 
     @Transactional

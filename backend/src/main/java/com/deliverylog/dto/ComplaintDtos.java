@@ -3,6 +3,7 @@ package com.deliverylog.dto;
 import com.deliverylog.entity.enums.ComplaintStage;
 import com.deliverylog.entity.enums.PlatformName;
 import com.deliverylog.entity.enums.SalaryImpactType;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -79,6 +80,7 @@ public final class ComplaintDtos {
         String authorityName,
         @NotBlank(message = "Authority escalation notes are required") String authorityNotes,
         SalaryImpactType salaryImpactType,
+        @DecimalMin(value = "0.00", message = "Salary impact amount cannot be negative")
         BigDecimal salaryImpactAmount
     ) {}
 

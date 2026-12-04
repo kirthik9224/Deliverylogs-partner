@@ -5,7 +5,9 @@ import com.deliverylog.entity.DeliveryPartner;
 import com.deliverylog.security.UserPrincipal;
 import com.deliverylog.service.PartnerLookupService;
 import com.deliverylog.service.ShiftService;
+import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -43,5 +45,21 @@ public class ShiftController {
             @RequestBody(required = false) PartnerDtos.EndShiftRequest request) {
         DeliveryPartner partner = lookupService.getPartner(principal);
         return ResponseEntity.ok(shiftService.endShift(partner, request));
+    }
+
+    @PostMapping("/schedule")
+    public ResponseEntity<PartnerDtos.ShiftResponse> scheduleShift(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody PartnerDtos.ScheduleShiftRequest request) {
+        DeliveryPartner partner = lookupService.getPartner(principal);
+        return ResponseEntity.status(HttpStatus.CREATED).body(shiftService.scheduleShift(partner, request));
+    }
+
+    @PatchMapping("/{id}/cancel")
+    public ResponseEntity<PartnerDtos.ShiftResponse> cancelShift(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id) {
+        DeliveryPartner partner = lookupService.getPartner(principal);
+        return ResponseEntity.ok(shiftService.cancelShift(partner, id));
     }
 }

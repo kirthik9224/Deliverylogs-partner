@@ -29,6 +29,10 @@ export function AuthProvider({ children }) {
   }, [persistSession]);
 
   const logout = useCallback(() => {
+    const stored = getStoredAuth();
+    if (stored?.refreshToken) {
+      authService.logout(stored.refreshToken).catch(() => {});
+    }
     clearStoredAuth();
     setAuth(null);
   }, []);

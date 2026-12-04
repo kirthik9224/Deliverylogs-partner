@@ -89,4 +89,11 @@ public final class PartnerDtos {
         Long shiftId,
         String notes
     ) {}
+
+    public record ScheduleShiftRequest(
+        @NotBlank(message = "Shift title is required") String shiftTitle,
+        @NotNull(message = "Scheduled start time is required") LocalDateTime scheduledStart,
+        @NotNull(message = "Scheduled end time is required") LocalDateTime scheduledEnd,
+        String notes
+    ) {}
 }

@@ -4,10 +4,12 @@ import com.deliverylog.dto.DashboardDtos;
 import com.deliverylog.dto.OrderDtos;
 import com.deliverylog.dto.PartnerDtos;
 import com.deliverylog.entity.DeliveryPartner;
+import com.deliverylog.entity.Order;
 import com.deliverylog.entity.WalletAccount;
 import com.deliverylog.entity.enums.AssignmentStatus;
 import com.deliverylog.entity.enums.ComplaintStage;
 import com.deliverylog.entity.enums.OrderStatus;
+import com.deliverylog.entity.enums.TimingStatus;
 import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.ComplaintRepository;
 import com.deliverylog.repository.EarningRepository;
@@ -15,6 +17,8 @@ import com.deliverylog.repository.NotificationRepository;
 import com.deliverylog.repository.OrderAssignmentRepository;
 import com.deliverylog.repository.OrderRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
@@ -80,6 +84,7 @@ public class DashboardService {
         PartnerDtos.ShiftResponse activeShift = shiftService.getActiveShift(partner.getId());
         List<OrderDtos.OrderResponse> recentAssignments = orderService.getPendingAssignments(partner.getId());
         List<OrderDtos.OrderResponse> activeOrders = orderService.getActiveOrders(partner.getId());
+        DashboardDtos.PerformanceMetrics performance = computePerformance(partner.getId(), completedDeliveries);
 
         return new DashboardDtos.DashboardSummaryResponse(
                 mapper.toProfileResponse(partner),
@@ -93,7 +98,53 @@ public class DashboardService {
                 unreadNotifications,
                 activeShift,
                 recentAssignments,
-                activeOrders
+                activeOrders,
+                performance
         );
+    }
+
+    private DashboardDtos.PerformanceMetrics computePerformance(Long partnerId, long deliveredCount) {
+        long rejectedCount = orderRepository.countByAssignedPartnerIdAndStatus(partnerId, OrderStatus.REJECTED);
+        long cancelledCount = orderRepository.countByAssignedPartnerIdAndStatus(partnerId, OrderStatus.CANCELLED);
+        long cancelledOrRejected = rejectedCount + cancelledCount;
+        long totalHistorical = deliveredCount + cancelledOrRejected;
+
+        double completionRate = totalHistorical == 0
+                ? 100.0
+                : round1((deliveredCount * 100.0) / totalHistorical);
+        double cancellationRate = totalHistorical == 0
+                ? 0.0
+                : round1((cancelledOrRejected * 100.0) / totalHistorical);
+
+        long before = orderRepository.countByAssignedPartnerIdAndTimingStatus(partnerId, TimingStatus.BEFORE_TIME);
+        long onTime = orderRepository.countByAssignedPartnerIdAndTimingStatus(partnerId, TimingStatus.ON_TIME);
+        long after = orderRepository.countByAssignedPartnerIdAndTimingStatus(partnerId, TimingStatus.AFTER_TIME);
+        long timedTotal = before + onTime + after;
+        double onTimeRate = timedTotal == 0
+                ? 100.0
+                : round1(((before + onTime) * 100.0) / timedTotal);
+
+        List<Order> deliveredOrders = orderRepository.findByAssignedPartnerIdAndStatusInOrderByCreatedAtDesc(
+                partnerId, EnumSet.of(OrderStatus.DELIVERED));
+        int avgMinutes = 0;
+        if (!deliveredOrders.isEmpty()) {
+            long totalMin = 0;
+            for (Order o : deliveredOrders) {
+                if (o.getAcceptedAt() != null && o.getCompletedAt() != null
+                        && !o.getCompletedAt().isBefore(o.getAcceptedAt())) {
+                    totalMin += Math.max(1, Duration.between(o.getAcceptedAt(), o.getCompletedAt()).toMinutes());
+                } else if (o.getEstimatedDurationMin() != null) {
+                    totalMin += o.getEstimatedDurationMin();
+                }
+            }
+            avgMinutes = (int) Math.round((double) totalMin / deliveredOrders.size());
+        }
+
+        return new DashboardDtos.PerformanceMetrics(
+                completionRate, onTimeRate, cancellationRate, avgMinutes, cancelledOrRejected);
+    }
+
+    private double round1(double val) {
+        return BigDecimal.valueOf(val).setScale(1, RoundingMode.HALF_UP).doubleValue();
     }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { CalendarClock, Clock, Play, Square } from 'lucide-react';
+import { CalendarClock, Clock, Play, Plus, Square, XCircle } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import Loading from '../../components/Loading/Loading';
 import { useAuth } from '../../hooks/useAuth';
@@ -7,13 +7,22 @@ import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
 import { formatDateTime, getStatusBadgeClass } from '../../utils/formatters';
 
+function defaultScheduleSlot() {
+  const start = new Date(Date.now() + 2 * 3600 * 1000);
+  const end = new Date(start.getTime() + 4 * 3600 * 1000);
+  const toLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return { shiftTitle: 'Scheduled Zone Slot', scheduledStart: toLocal(start), scheduledEnd: toLocal(end), notes: '' };
+}
+
 export default function ShiftsPage() {
   const { user, refreshProfile } = useAuth();
   const [shifts, setShifts] = useState([]);
   const [shiftTitle, setShiftTitle] = useState('Evening Delivery Shift');
+  const [scheduleForm, setScheduleForm] = useState(() => defaultScheduleSlot());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
   const loadShifts = useCallback(async () => {
     setError('');
@@ -51,11 +60,50 @@ export default function ShiftsPage() {
   const handleEnd = async (shiftId) => {
     setBusy(true);
     setError('');
+    setMessage('');
     try {
       await partnerService.endShift({ shiftId });
       await Promise.all([loadShifts(), refreshProfile()]);
     } catch (err) {
       setError(getErrorMessage(err, 'Could not end shift.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSchedule = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await partnerService.scheduleShift({
+        shiftTitle: scheduleForm.shiftTitle.trim(),
+        scheduledStart: `${scheduleForm.scheduledStart}:00`,
+        scheduledEnd: `${scheduleForm.scheduledEnd}:00`,
+        notes: scheduleForm.notes.trim(),
+      });
+      setMessage('Shift slot scheduled cleanly.');
+      setScheduleForm(defaultScheduleSlot());
+      await loadShifts();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not schedule shift slot.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelShift = async (shiftId) => {
+    if (!window.confirm('Cancel this scheduled shift slot?')) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await partnerService.cancelShift(shiftId);
+      setMessage('Scheduled shift cancelled.');
+      await loadShifts();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not cancel scheduled shift.'));
     } finally {
       setBusy(false);
     }
@@ -71,6 +119,11 @@ export default function ShiftsPage() {
 
   return (
     <AppLayout title="My Shifts">
+      {message && (
+        <div className="dl-alert dl-alert-success" style={{ marginBottom: '16px' }}>
+          {message}
+        </div>
+      )}
       {error && (
         <div className="dl-alert dl-alert-danger" style={{ marginBottom: '16px' }}>
           {error}
@@ -144,20 +197,71 @@ export default function ShiftsPage() {
                   <div style={{ fontSize: '0.84rem', color: 'var(--dl-text-muted)' }}>
                     {formatDateTime(s.scheduledStart)} → {formatDateTime(s.scheduledEnd)}
                   </div>
-                  {!activeShift && (
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {!activeShift && (
+                      <button
+                        type="button"
+                        className="dl-btn dl-btn-primary dl-btn-sm"
+                        disabled={busy}
+                        onClick={() => handleStart(s.id)}
+                      >
+                        <Play size={14} /> Start Scheduled Shift
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="dl-btn dl-btn-primary dl-btn-sm"
+                      className="dl-btn dl-btn-danger dl-btn-sm"
                       disabled={busy}
-                      onClick={() => handleStart(s.id)}
+                      onClick={() => handleCancelShift(s.id)}
                     >
-                      <Play size={14} /> Start Scheduled Shift
+                      <XCircle size={14} /> Cancel Slot
                     </button>
-                  )}
+                  </div>
                 </div>
               ))}
             </div>
           )}
+
+          <form onSubmit={handleSchedule} className="dl-card" style={{ marginTop: '14px' }}>
+            <h3 className="dl-card-title" style={{ marginBottom: '10px' }}>Schedule Future Shift</h3>
+            <div className="dl-field">
+              <label className="dl-label" htmlFor="sched-title">Shift Title</label>
+              <input
+                id="sched-title"
+                className="dl-input"
+                value={scheduleForm.shiftTitle}
+                onChange={(e) => setScheduleForm((p) => ({ ...p, shiftTitle: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="dl-grid-2">
+              <div className="dl-field">
+                <label className="dl-label" htmlFor="sched-start">Start Time</label>
+                <input
+                  id="sched-start"
+                  type="datetime-local"
+                  className="dl-input"
+                  value={scheduleForm.scheduledStart}
+                  onChange={(e) => setScheduleForm((p) => ({ ...p, scheduledStart: e.target.value }))}
+                  required
+                />
+              </div>
+              <div className="dl-field">
+                <label className="dl-label" htmlFor="sched-end">End Time</label>
+                <input
+                  id="sched-end"
+                  type="datetime-local"
+                  className="dl-input"
+                  value={scheduleForm.scheduledEnd}
+                  onChange={(e) => setScheduleForm((p) => ({ ...p, scheduledEnd: e.target.value }))}
+                  required
+                />
+              </div>
+            </div>
+            <button type="submit" className="dl-btn dl-btn-secondary dl-btn-sm" disabled={busy}>
+              <Plus size={14} /> Schedule Shift Slot
+            </button>
+          </form>
         </section>
 
         <section>

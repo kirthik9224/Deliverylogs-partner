@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { CheckCircle2, MessageSquare, PhoneCall, Plus, Send, ShieldAlert } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import Loading from '../../components/Loading/Loading';
+import { useAuth } from '../../hooks/useAuth';
 import { partnerService } from '../../services/partnerService';
 import { orderService } from '../../services/orderService';
 import { getErrorMessage } from '../../services/api';
@@ -31,6 +32,8 @@ const STAGES = [
 ];
 
 export default function ComplaintsPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [problems, setProblems] = useState([]);
   const [complaints, setComplaints] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -364,7 +367,13 @@ export default function ComplaintsPage() {
               </div>
 
               {/* Company / Authority Pipeline Actions before Partner Resolution */}
-              {selectedComplaint.workflowStage === 'CUSTOMER_RAISED' && (
+              {(selectedComplaint.workflowStage === 'CUSTOMER_RAISED' || selectedComplaint.workflowStage === 'COMPANY_ANALYZING') && !isAdmin && (
+                <div className="dl-alert dl-alert-info">
+                  <strong>Operations Review in Progress:</strong> DeliveryLog quality authorities are reviewing this customer issue. Partner chat, call, and resolution unlock once escalated.
+                </div>
+              )}
+
+              {selectedComplaint.workflowStage === 'CUSTOMER_RAISED' && isAdmin && (
                 <div style={{ padding: '12px', background: 'var(--dl-bg-light)', borderRadius: '12px' }}>
                   <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 6 }}>
                     Step 2: Company Analysis Required (Partner Chat/Call locked until escalated)
@@ -386,7 +395,7 @@ export default function ComplaintsPage() {
                 </div>
               )}
 
-              {selectedComplaint.workflowStage === 'COMPANY_ANALYZING' && (
+              {selectedComplaint.workflowStage === 'COMPANY_ANALYZING' && isAdmin && (
                 <div style={{ padding: '12px', background: 'var(--dl-bg-light)', borderRadius: '12px' }}>
                   <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 6 }}>
                     Step 3: Company Authority Escalation onto Delivery Partner
@@ -495,14 +504,14 @@ export default function ComplaintsPage() {
                       onChange={(e) => setResolutionNotes(e.target.value)}
                       required
                     />
-                    {selectedComplaint.salaryImpactType === 'PENALTY' && (
+                    {isAdmin && selectedComplaint.salaryImpactType === 'PENALTY' && (
                       <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.82rem' }}>
                         <input
                           type="checkbox"
                           checked={waivePenalty}
                           onChange={(e) => setWaivePenalty(e.target.checked)}
                         />
-                        <span>Partner proof verified — waive penalty ({formatCurrency(selectedComplaint.salaryImpactAmount)})</span>
+                        <span>Admin verified — waive penalty ({formatCurrency(selectedComplaint.salaryImpactAmount)})</span>
                       </label>
                     )}
                     <button type="submit" className="dl-btn dl-btn-success dl-btn-sm" disabled={busy}>

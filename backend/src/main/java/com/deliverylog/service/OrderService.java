@@ -9,9 +9,12 @@ import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -81,24 +84,21 @@ public class OrderService {
     public List<OrderDtos.OrderResponse> getPendingAssignments(Long partnerId) {
         List<OrderAssignment> assignments = assignmentRepository
                 .findByPartnerIdAndAssignmentStatusOrderByAssignedAtDesc(partnerId, AssignmentStatus.PENDING);
-        return assignments.stream()
+        List<Order> pendingOrders = assignments.stream()
                 .map(OrderAssignment::getOrder)
                 .filter(o -> o.getStatus() == OrderStatus.ASSIGNED)
-                .map(this::enrichOrder)
                 .toList();
+        return enrichOrders(pendingOrders);
     }
 
     @Transactional(readOnly = true)
     public List<OrderDtos.OrderResponse> getActiveOrders(Long partnerId) {
-        return orderRepository.findByAssignedPartnerIdAndStatusInOrderByCreatedAtDesc(partnerId, ACTIVE_STATUSES)
-                .stream()
-                .map(this::enrichOrder)
-                .toList();
+        return enrichOrders(orderRepository.findByAssignedPartnerIdAndStatusInOrderByCreatedAtDesc(partnerId, ACTIVE_STATUSES));
     }
 
     @Transactional(readOnly = true)
     public OrderDtos.PagedOrdersResponse getOrderHistory(
-            Long partnerId, String statusFilter, String timingFilter, int page, int size) {
+            Long partnerId, String statusFilter, String timingFilter, String query, int page, int size) {
         Set<OrderStatus> statuses = HISTORY_STATUSES;
         if (statusFilter != null && !statusFilter.isBlank() && !"ALL".equalsIgnoreCase(statusFilter)) {
             try {
@@ -110,23 +110,20 @@ public class OrderService {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported history status filter: " + statusFilter);
             }
         }
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50));
-        Page<Order> result;
+        TimingStatus timing = null;
         if (timingFilter != null && !timingFilter.isBlank() && !"ALL".equalsIgnoreCase(timingFilter)) {
             try {
-                TimingStatus timing = TimingStatus.valueOf(timingFilter.trim().toUpperCase());
-                result = orderRepository.findByAssignedPartnerIdAndStatusInAndTimingStatusOrderByUpdatedAtDesc(
-                        partnerId, statuses, timing, pageable);
+                timing = TimingStatus.valueOf(timingFilter.trim().toUpperCase());
             } catch (IllegalArgumentException ignored) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported timing filter: " + timingFilter);
             }
-        } else {
-            result = orderRepository.findByAssignedPartnerIdAndStatusInOrderByUpdatedAtDesc(
-                    partnerId, statuses, pageable);
         }
-        List<OrderDtos.OrderResponse> content = result.getContent().stream()
-                .map(this::enrichOrder)
-                .toList();
+        String qPattern = (query != null && !query.isBlank())
+                ? "%" + query.trim().toLowerCase() + "%"
+                : null;
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50));
+        Page<Order> result = orderRepository.searchHistory(partnerId, statuses, timing, qPattern, pageable);
+        List<OrderDtos.OrderResponse> content = enrichOrders(result.getContent());
         return new OrderDtos.PagedOrdersResponse(
                 content, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
@@ -436,6 +433,28 @@ public class OrderService {
                 ? BigDecimal.ZERO : new BigDecimal("28.50"));
         loc.setRecordedAt(LocalDateTime.now());
         deliveryLocationRepository.save(loc);
+    }
+
+    private List<OrderDtos.OrderResponse> enrichOrders(List<Order> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = orders.stream().map(Order::getId).toList();
+        Map<Long, List<OrderStatusHistory>> historiesByOrder = statusHistoryRepository
+                .findByOrderIdInOrderByChangedAtAsc(ids).stream()
+                .collect(Collectors.groupingBy(h -> h.getOrder().getId()));
+        Map<Long, DeliveryProof> proofsByOrder = deliveryProofRepository.findByOrderIdIn(ids).stream()
+                .collect(Collectors.toMap(p -> p.getOrder().getId(), p -> p, (a, b) -> a));
+        Map<Long, OrderReview> reviewsByOrder = reviewRepository.findByOrderIdIn(ids).stream()
+                .collect(Collectors.toMap(r -> r.getOrder().getId(), r -> r, (a, b) -> a));
+
+        return orders.stream()
+                .map(order -> mapper.toOrderResponse(
+                        order,
+                        historiesByOrder.getOrDefault(order.getId(), Collections.emptyList()),
+                        proofsByOrder.get(order.getId()),
+                        reviewsByOrder.get(order.getId())))
+                .toList();
     }
 
     private OrderDtos.OrderResponse enrichOrder(Order order) {

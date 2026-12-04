@@ -4,5 +4,6 @@ public enum ShiftStatus {
     SCHEDULED,
     ACTIVE,
     COMPLETED,
-    MISSED
+    MISSED,
+    CANCELLED
 }

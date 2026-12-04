@@ -13,4 +13,11 @@ export const earningsService = {
     const { data } = await api.get('/payouts');
     return data;
   },
+  async exportStatementCsv(range = 'MONTH') {
+    const response = await api.get('/earnings/export', {
+      params: { range },
+      responseType: 'blob',
+    });
+    return response.data;
+  },
 };

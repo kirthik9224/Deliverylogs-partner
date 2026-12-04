@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Truck } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { getErrorMessage } from '../../services/api';
-import { validatePhoneNumber } from '../../utils/validators';
+import { validatePasswordStrength, validatePhoneNumber } from '../../utils/validators';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -39,8 +39,9 @@ export default function RegisterPage() {
       setError(phoneCheck.error);
       return;
     }
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    const passwordCheck = validatePasswordStrength(form.password);
+    if (!passwordCheck.valid) {
+      setError(passwordCheck.error);
       return;
     }
     if (form.password !== form.confirmPassword) {
@@ -156,7 +157,7 @@ export default function RegisterPage() {
                 className="dl-input"
                 value={form.password}
                 onChange={(e) => updateField('password', e.target.value)}
-                placeholder="Min 6 characters"
+                placeholder="Min 8 chars (A-Z, a-z, 0-9)"
                 required
               />
             </div>

@@ -15,5 +15,11 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long> {
     @EntityGraph(attributePaths = {"problem", "order"})
     Optional<Complaint> findByIdAndPartnerId(Long id, Long partnerId);
 
+    @EntityGraph(attributePaths = {"problem", "order", "partner", "partner.user"})
+    List<Complaint> findAllByOrderByCreatedAtDesc();
+
+    @EntityGraph(attributePaths = {"problem", "order", "partner", "partner.user"})
+    Optional<Complaint> findWithDetailsById(Long id);
+
     long countByPartnerIdAndWorkflowStageIn(Long partnerId, Collection<ComplaintStage> stages);
 }

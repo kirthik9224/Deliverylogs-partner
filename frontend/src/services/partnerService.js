@@ -54,6 +54,14 @@ export const partnerService = {
     const { data } = await api.post('/shifts/end', payload);
     return data;
   },
+  async scheduleShift(payload) {
+    const { data } = await api.post('/shifts/schedule', payload);
+    return data;
+  },
+  async cancelShift(id) {
+    const { data } = await api.patch(`/shifts/${id}/cancel`);
+    return data;
+  },
   async getNotifications(page = 0, size = 20) {
     const { data } = await api.get('/notifications', { params: { page, size } });
     return data;
@@ -82,8 +90,12 @@ export const partnerService = {
     const { data } = await api.get('/wallet');
     return data;
   },
-  async getWalletTransactions(page = 0, size = 20) {
-    const { data } = await api.get('/wallet/transactions', { params: { page, size } });
+  async getWalletTransactions(page = 0, size = 20, filters = {}) {
+    const params = { page, size };
+    if (filters.q && filters.q.trim()) params.q = filters.q.trim();
+    if (filters.from) params.from = filters.from;
+    if (filters.to) params.to = filters.to;
+    const { data } = await api.get('/wallet/transactions', { params });
     return data;
   },
   async withdrawFromWallet(payload) {
@@ -128,6 +140,38 @@ export const partnerService = {
   },
   async submitOrderReview(orderId, payload) {
     const { data } = await api.post(`/reviews/order/${orderId}`, payload);
+    return data;
+  },
+  async adminGetComplaints(stage = 'ALL', category = 'ALL') {
+    const { data } = await api.get('/admin/complaints', { params: { stage, category } });
+    return data;
+  },
+  async adminAnalyzeComplaint(id, analysisNotes) {
+    const { data } = await api.post(`/admin/complaints/${id}/analyze`, { analysisNotes });
+    return data;
+  },
+  async adminEscalateComplaint(id, payload) {
+    const { data } = await api.post(`/admin/complaints/${id}/escalate`, payload);
+    return data;
+  },
+  async adminResolveComplaint(id, payload) {
+    const { data } = await api.post(`/admin/complaints/${id}/resolve`, payload);
+    return data;
+  },
+  async adminGetSupportTickets() {
+    const { data } = await api.get('/admin/support/tickets');
+    return data;
+  },
+  async adminUpdateSupportTicket(id, payload) {
+    const { data } = await api.patch(`/admin/support/tickets/${id}`, payload);
+    return data;
+  },
+  async adminGetPartners() {
+    const { data } = await api.get('/admin/partners');
+    return data;
+  },
+  async adminIssueResetToken(userId) {
+    const { data } = await api.post(`/admin/users/${userId}/reset-token`);
     return data;
   },
 };
