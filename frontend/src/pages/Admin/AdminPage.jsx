@@ -112,31 +112,35 @@ export default function AdminPage() {
     if (!isAdmin) return;
     setError('');
     try {
-      const [ovRes, ordRes, compRes, tickRes, partAllRes, partSearchRes, shiftRes, attRes, payRes, anaRes, audRes] =
-        await Promise.all([
-          partnerService.adminGetOverview(),
-          partnerService.adminGetOrders(orderStatus, orderQuery, 0, 10),
-          partnerService.adminGetComplaints('ALL', 'ALL'),
-          partnerService.adminGetSupportTickets(),
-          partnerService.adminGetPartners(),
-          partnerService.adminSearchPartners(partnerQuery, 0, 12),
-          partnerService.adminGetShifts(0, 12),
-          partnerService.adminGetAttendance(attendanceAdherence, attendanceQuery, 0, 12),
-          partnerService.adminGetPayouts(payoutStatusFilter, 0, 12),
-          partnerService.adminGetAnalytics(analyticsPeriod),
-          partnerService.adminGetAuditLogs(0, 12),
-        ]);
-      setOverview(ovRes);
-      setOrdersPage(ordRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
-      setComplaints(compRes || []);
-      setTickets(tickRes || []);
-      setAllPartners(partAllRes || []);
-      setPartnersPage(partSearchRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
-      setShiftsPage(shiftRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
-      setAttendancePage(attRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
-      setPayoutsPage(payRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
-      setAnalytics(anaRes);
-      setAuditPage(audRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      const results = await Promise.allSettled([
+        partnerService.adminGetOverview(),
+        partnerService.adminGetOrders(orderStatus, orderQuery, 0, 10),
+        partnerService.adminGetComplaints('ALL', 'ALL'),
+        partnerService.adminGetSupportTickets(),
+        partnerService.adminGetPartners(),
+        partnerService.adminSearchPartners(partnerQuery, 0, 12),
+        partnerService.adminGetShifts(0, 12),
+        partnerService.adminGetAttendance(attendanceAdherence, attendanceQuery, 0, 12),
+        partnerService.adminGetPayouts(payoutStatusFilter, 0, 12),
+        partnerService.adminGetAnalytics(analyticsPeriod),
+        partnerService.adminGetAuditLogs(0, 12),
+      ]);
+      const val = (idx, fallback) => (results[idx].status === 'fulfilled' ? results[idx].value : fallback);
+      const firstErr = results.find((r) => r.status === 'rejected');
+      if (firstErr) {
+        setError(getErrorMessage(firstErr.reason, 'Some admin operations data failed to load.'));
+      }
+      setOverview(val(0, null));
+      setOrdersPage(val(1, null) || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setComplaints(val(2, []) || []);
+      setTickets(val(3, []) || []);
+      setAllPartners(val(4, []) || []);
+      setPartnersPage(val(5, null) || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setShiftsPage(val(6, null) || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setAttendancePage(val(7, null) || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setPayoutsPage(val(8, null) || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setAnalytics(val(9, null));
+      setAuditPage(val(10, null) || { content: [], page: 0, totalPages: 0, totalElements: 0 });
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load admin operations data.'));
     } finally {

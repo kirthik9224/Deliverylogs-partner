@@ -128,6 +128,7 @@ export default function OrderTrackingPage() {
       });
       setShowCompletionModal(false);
       setCompletionResult(res.completion);
+      await refreshProfile();
     } catch (err) {
       setError(getErrorMessage(err, 'Could not complete delivery.'));
     } finally {
