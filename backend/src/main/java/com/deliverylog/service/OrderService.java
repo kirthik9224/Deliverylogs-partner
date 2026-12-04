@@ -7,6 +7,7 @@ import com.deliverylog.exception.ApiException;
 import com.deliverylog.exception.ResourceNotFoundException;
 import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.*;
+import com.deliverylog.util.InputValidationUtil;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -49,6 +50,8 @@ public class OrderService {
     private final WalletService walletService;
     private final OrderStateMachine stateMachine;
     private final NotificationService notificationService;
+    private final ActivityLogService activityLogService;
+    private final RealtimeEventService realtimeEventService;
     private final DeliveryLogMapper mapper;
 
     public OrderService(
@@ -64,6 +67,8 @@ public class OrderService {
             WalletService walletService,
             OrderStateMachine stateMachine,
             NotificationService notificationService,
+            ActivityLogService activityLogService,
+            RealtimeEventService realtimeEventService,
             DeliveryLogMapper mapper) {
         this.orderRepository = orderRepository;
         this.assignmentRepository = assignmentRepository;
@@ -77,6 +82,8 @@ public class OrderService {
         this.walletService = walletService;
         this.stateMachine = stateMachine;
         this.notificationService = notificationService;
+        this.activityLogService = activityLogService;
+        this.realtimeEventService = realtimeEventService;
         this.mapper = mapper;
     }
 
@@ -174,6 +181,12 @@ public class OrderService {
                 "Order " + order.getOrderCode() + " Accepted",
                 "Navigate to " + order.getPickupName() + " to pick up this " + order.getPlatform() + " order.");
 
+        activityLogService.recordPartnerActivity(
+                partner, "ORDER_ACCEPTED", order.getId(),
+                "Accepted " + order.getOrderCode(),
+                "Accepted delivery from " + order.getPickupName() + ".");
+        publishOrderEvent(partner, order);
+
         return enrichOrder(order);
     }
 
@@ -210,6 +223,12 @@ public class OrderService {
                 NotificationCategory.DELIVERY_UPDATE,
                 "Assignment Rejected (" + order.getOrderCode() + ")",
                 "You declined order " + order.getOrderCode() + " due to: " + reason.getLabel() + ".");
+
+        activityLogService.recordPartnerActivity(
+                partner, "ORDER_REJECTED", order.getId(),
+                "Rejected " + order.getOrderCode(),
+                note);
+        publishOrderEvent(partner, order);
 
         return enrichOrder(order);
     }
@@ -283,7 +302,7 @@ public class OrderService {
         proof.setPartner(partner);
         proof.setProofType(request.proofType() != null && !request.proofType().isBlank()
                 ? request.proofType().trim() : "PHOTO_AND_CONFIRMATION");
-        proof.setImageDataUrl(request.imageDataUrl());
+        proof.setImageDataUrl(InputValidationUtil.validateAndNormalizeImageDataUrl(request.imageDataUrl()));
         proof.setCustomerConfirmationCode(request.customerConfirmationCode());
         proof.setRecipientName(request.recipientName() != null && !request.recipientName().isBlank()
                 ? request.recipientName().trim() : order.getCustomerName());
@@ -352,7 +371,22 @@ public class OrderService {
                 "Earnings Confirmed: ₹" + total.stripTrailingZeros().toPlainString(),
                 "Delivery " + order.getOrderCode() + " completed. Base ₹" + base + " + Incentives/Bonus ₹" + incentive.add(bonus) + " credited.");
 
+        activityLogService.recordPartnerActivity(
+                partner, "ORDER_DELIVERED", order.getId(),
+                "Delivered " + order.getOrderCode(),
+                "Earned ₹" + total.stripTrailingZeros().toPlainString() + " (" + order.getTimingStatus().name() + ").");
+        publishOrderEvent(partner, order);
+
         return new OrderDtos.OrderCompletionResponse(null, base, incentive, bonus, total, now);
+    }
+
+    private void publishOrderEvent(DeliveryPartner partner, Order order) {
+        Map<String, Object> payload = Map.of(
+                "orderId", order.getId(),
+                "orderCode", order.getOrderCode(),
+                "status", order.getStatus().name());
+        realtimeEventService.publishToUser(partner.getUser().getId(), "ORDER_UPDATE", payload);
+        realtimeEventService.publishToAdmins("ORDER_UPDATE", payload);
     }
 
     private void restorePartnerAvailabilityIfIdle(DeliveryPartner partner) {

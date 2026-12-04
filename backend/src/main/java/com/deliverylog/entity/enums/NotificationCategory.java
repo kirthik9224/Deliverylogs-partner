@@ -5,5 +5,6 @@ public enum NotificationCategory {
     ORDER_ACCEPTED,
     DELIVERY_UPDATE,
     PAYMENT,
-    SHIFT
+    SHIFT,
+    SYSTEM
 }

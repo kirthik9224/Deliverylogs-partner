@@ -25,16 +25,19 @@ public class ShiftService {
     private final ShiftRepository shiftRepository;
     private final DeliveryPartnerRepository partnerRepository;
     private final NotificationService notificationService;
+    private final ActivityLogService activityLogService;
     private final DeliveryLogMapper mapper;
 
     public ShiftService(
             ShiftRepository shiftRepository,
             DeliveryPartnerRepository partnerRepository,
             NotificationService notificationService,
+            ActivityLogService activityLogService,
             DeliveryLogMapper mapper) {
         this.shiftRepository = shiftRepository;
         this.partnerRepository = partnerRepository;
         this.notificationService = notificationService;
+        this.activityLogService = activityLogService;
         this.mapper = mapper;
     }
 
@@ -133,6 +136,11 @@ public class ShiftService {
                 NotificationCategory.SHIFT,
                 "Shift Completed",
                 "Shift \"" + shift.getShiftTitle() + "\" ended. Logged " + minutes + " working minutes.");
+
+        activityLogService.recordPartnerActivity(
+                partner, "SHIFT_COMPLETED", shift.getId(),
+                "Completed Shift: " + shift.getShiftTitle(),
+                "Logged " + minutes + " working minutes.");
 
         return mapper.toShiftResponse(shift);
     }

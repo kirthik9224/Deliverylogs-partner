@@ -10,6 +10,7 @@ import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.NotificationRepository;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -19,10 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final RealtimeEventService realtimeEventService;
     private final DeliveryLogMapper mapper;
 
-    public NotificationService(NotificationRepository notificationRepository, DeliveryLogMapper mapper) {
+    public NotificationService(
+            NotificationRepository notificationRepository,
+            RealtimeEventService realtimeEventService,
+            DeliveryLogMapper mapper) {
         this.notificationRepository = notificationRepository;
+        this.realtimeEventService = realtimeEventService;
         this.mapper = mapper;
     }
 
@@ -40,13 +46,29 @@ public class NotificationService {
         notification.setTitle(title);
         notification.setMessage(message);
         notification.setIsRead(false);
-        return notificationRepository.save(notification);
+        Notification saved = notificationRepository.save(notification);
+        realtimeEventService.publishToUser(
+                user.getId(),
+                "NOTIFICATION",
+                Map.of("id", saved.getId(), "category", category.name(), "title", title));
+        return saved;
     }
 
     @Transactional(readOnly = true)
     public SupportDtos.PagedNotificationsResponse getNotifications(Long userId, int page, int size) {
-        Page<Notification> result = notificationRepository.findByUserIdOrderByCreatedAtDesc(
-                userId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
+        return getFilteredNotifications(userId, null, false, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public SupportDtos.PagedNotificationsResponse getFilteredNotifications(
+            Long userId, String categoryFilter, boolean unreadOnly, int page, int size) {
+        NotificationCategory category = null;
+        if (categoryFilter != null && !categoryFilter.isBlank() && !"ALL".equalsIgnoreCase(categoryFilter)) {
+            category = NotificationCategory.valueOf(categoryFilter.trim().toUpperCase());
+        }
+        Page<Notification> result = notificationRepository.searchNotifications(
+                userId, category, unreadOnly,
+                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
         long unreadCount = notificationRepository.countByUserIdAndIsReadFalse(userId);
         List<SupportDtos.NotificationResponse> items = result.getContent().stream()
                 .map(mapper::toNotificationResponse)

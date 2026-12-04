@@ -19,6 +19,7 @@ import DashboardCard from '../../components/DashboardCard/DashboardCard';
 import OrderCard from '../../components/OrderCard/OrderCard';
 import Loading from '../../components/Loading/Loading';
 import { useAuth } from '../../hooks/useAuth';
+import { useRealtimeEvents } from '../../hooks/useRealtimeEvents';
 import { orderService } from '../../services/orderService';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
@@ -29,6 +30,8 @@ export default function DashboardPage() {
   const { updateLocalUser } = useAuth();
 
   const [summary, setSummary] = useState(null);
+  const [period, setPeriod] = useState('WEEKLY');
+  const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toggling, setToggling] = useState(false);
@@ -36,8 +39,12 @@ export default function DashboardPage() {
   const loadDashboard = useCallback(async () => {
     setError('');
     try {
-      const data = await orderService.getDashboardSummary();
+      const [data, periodRes] = await Promise.all([
+        orderService.getDashboardSummary(),
+        partnerService.getPartnerAnalytics(period),
+      ]);
       setSummary(data);
+      setAnalytics(periodRes);
       if (data?.partner) {
         updateLocalUser(data.partner);
       }
@@ -46,11 +53,20 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [updateLocalUser]);
+  }, [period, updateLocalUser]);
 
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  useRealtimeEvents(
+    (eventType) => {
+      if (eventType === 'ORDER_UPDATE' || eventType === 'ORDER_ASSIGNED' || eventType === 'SHIFT_SCHEDULED') {
+        loadDashboard();
+      }
+    },
+    true
+  );
 
   const handleToggleAvailability = async () => {
     if (!summary?.partner || toggling) return;
@@ -174,39 +190,67 @@ export default function DashboardPage() {
         />
       </section>
 
-      {/* Performance Analytics */}
-      {summary?.performance && (
+      {/* Performance Analytics (V2 Period Selector + Platform Breakdown) */}
+      {(summary?.performance || analytics) && (
         <section className="dl-card" style={{ marginBottom: '22px' }}>
-          <div className="dl-card-header">
-            <h2 className="dl-card-title">Partner Performance Analytics</h2>
-            <span style={{ fontSize: '0.78rem', color: 'var(--dl-text-muted)' }}>Live delivery metrics</span>
+          <div className="dl-card-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <h2 className="dl-card-title" style={{ margin: 0 }}>Partner Performance Analytics</h2>
+              <span style={{ fontSize: '0.78rem', color: 'var(--dl-text-muted)' }}>
+                {analytics ? `${analytics.period} window (${analytics.fromDate} → ${analytics.toDate})` : 'Live delivery metrics'}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {['DAILY', 'WEEKLY', 'MONTHLY'].map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`dl-btn dl-btn-sm ${period === p ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+                  onClick={() => setPeriod(p)}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="dl-grid-stats">
             <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
               <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Completion Rate</div>
               <div style={{ fontSize: '1.18rem', fontWeight: 700, color: 'var(--dl-success)' }}>
-                {summary.performance.completionRatePct}%
+                {analytics?.completionRatePct ?? summary?.performance?.completionRatePct}%
               </div>
             </div>
             <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
               <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>On-Time Rate</div>
               <div style={{ fontSize: '1.18rem', fontWeight: 700, color: 'var(--dl-primary-dark)' }}>
-                {summary.performance.onTimeRatePct}%
+                {analytics?.onTimeRatePct ?? summary?.performance?.onTimeRatePct}%
               </div>
             </div>
             <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
               <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Avg Delivery Time</div>
               <div style={{ fontSize: '1.18rem', fontWeight: 700 }}>
-                {summary.performance.averageDeliveryMinutes} min
+                {summary?.performance?.averageDeliveryMinutes ?? 0} min
               </div>
             </div>
             <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--dl-bg-light)' }}>
               <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Cancellation / Rejection</div>
               <div style={{ fontSize: '1.18rem', fontWeight: 700, color: 'var(--dl-warning)' }}>
-                {summary.performance.cancellationRatePct}% ({summary.performance.cancelledOrRejectedCount})
+                {analytics?.cancellationRatePct ?? summary?.performance?.cancellationRatePct}% ({analytics?.cancelledOrRejectedCount ?? summary?.performance?.cancelledOrRejectedCount ?? 0})
               </div>
             </div>
           </div>
+          {analytics && (
+            <div style={{ marginTop: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--dl-text-muted)' }}>
+              <span>Period Earnings: <strong style={{ color: 'var(--dl-text)' }}>{formatCurrency(analytics.totalEarnings)}</strong></span>
+              <span>• Avg / Order: <strong style={{ color: 'var(--dl-text)' }}>{formatCurrency(analytics.averageOrderEarning)}</strong></span>
+              <span>• Shift Hours: <strong style={{ color: 'var(--dl-text)' }}>{analytics.workedHours} hrs</strong></span>
+              {(analytics.platformBreakdown || []).map((pm) => (
+                <span key={pm.platform}>
+                  • {pm.platform}: <strong>{pm.ordersCount}</strong> ({formatCurrency(pm.earnings)})
+                </span>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

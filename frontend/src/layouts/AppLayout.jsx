@@ -1,20 +1,35 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { X, LogOut } from 'lucide-react';
+import { X, LogOut, WifiOff } from 'lucide-react';
 import Navbar from '../components/Navbar/Navbar';
 import Sidebar from '../components/Sidebar/Sidebar';
 import ProfileAvatar from '../components/ProfileAvatar/ProfileAvatar';
 import { NAV_ITEMS, ADMIN_NAV_ITEM } from '../components/Sidebar/navItems';
 import BottomNavigation from '../components/BottomNavigation/BottomNavigation';
 import { useAuth } from '../hooks/useAuth';
+import { useRealtimeEvents } from '../hooks/useRealtimeEvents';
 import { partnerService } from '../services/partnerService';
 
 export default function AppLayout({ title, children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : true
+  );
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const menuItems = user?.role === 'ADMIN' ? [...NAV_ITEMS, ADMIN_NAV_ITEM] : NAV_ITEMS;
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -29,6 +44,18 @@ export default function AppLayout({ title, children }) {
     };
   }, [title]);
 
+  useRealtimeEvents(
+    (eventType) => {
+      if (eventType === 'NOTIFICATION' || eventType === 'ORDER_ASSIGNED' || eventType === 'SHIFT_REMINDER' || eventType === 'POLL_SYNC') {
+        partnerService
+          .getNotifications(0, 5)
+          .then((res) => setUnreadCount(res.unreadCount || 0))
+          .catch(() => {});
+      }
+    },
+    Boolean(user)
+  );
+
   return (
     <div className="app-shell">
       <Sidebar />
@@ -39,6 +66,21 @@ export default function AppLayout({ title, children }) {
           unreadCount={unreadCount}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
+        {!isOnline && (
+          <div className="dl-alert dl-alert-warning" role="status" style={{ margin: '10px 16px 0' }}>
+            <WifiOff size={16} style={{ flexShrink: 0 }} />
+            <div style={{ flex: 1 }}>
+              You appear to be offline. Live sync and status updates will resume once your connection is restored.
+            </div>
+            <button
+              type="button"
+              className="dl-btn dl-btn-outline dl-btn-sm"
+              onClick={() => window.location.reload()}
+            >
+              Retry
+            </button>
+          </div>
+        )}
         <main className="app-content">{children}</main>
       </div>
 

@@ -18,6 +18,7 @@ import NotificationsPage from './pages/Notifications/NotificationsPage';
 import WalletPage from './pages/Wallet/WalletPage';
 import ComplaintsPage from './pages/Complaints/ComplaintsPage';
 import AdminPage from './pages/Admin/AdminPage';
+import ActivityPage from './pages/Activity/ActivityPage';
 
 export default function App() {
   return (
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="/accounts" element={<AccountsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/shifts" element={<ShiftsPage />} />
+            <Route path="/activity" element={<ActivityPage />} />
             <Route path="/earnings" element={<EarningsPage />} />
             <Route path="/wallet" element={<WalletPage />} />
             <Route path="/history" element={<HistoryPage />} />

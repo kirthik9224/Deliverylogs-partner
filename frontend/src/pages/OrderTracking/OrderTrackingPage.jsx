@@ -6,6 +6,7 @@ import MapTracker from '../../components/MapTracker/MapTracker';
 import Loading from '../../components/Loading/Loading';
 import { orderService } from '../../services/orderService';
 import { getErrorMessage } from '../../services/api';
+import { validateProfilePhotoFile } from '../../utils/validators';
 import {
   ORDER_LIFECYCLE_STEPS,
   formatCurrency,
@@ -80,9 +81,16 @@ export default function OrderTrackingPage() {
     }
   };
 
-  const handleProofFileChange = (e) => {
+  const handleProofFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const check = await validateProfilePhotoFile(file);
+    if (!check.valid) {
+      setError(check.error);
+      e.target.value = '';
+      return;
+    }
+    setError('');
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {

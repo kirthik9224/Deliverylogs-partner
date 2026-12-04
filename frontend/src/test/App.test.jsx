@@ -9,6 +9,8 @@ import LoginPage from '../pages/Login/LoginPage';
 import ProfilePage from '../pages/Profile/ProfilePage';
 import ComplaintsPage from '../pages/Complaints/ComplaintsPage';
 import AdminPage from '../pages/Admin/AdminPage';
+import ShiftsPage from '../pages/Shifts/ShiftsPage';
+import AppLayout from '../layouts/AppLayout';
 import { partnerService } from '../services/partnerService';
 import { orderService } from '../services/orderService';
 import { getNextOrderAction, formatCurrency } from '../utils/formatters';
@@ -231,26 +233,57 @@ describe('DeliveryLog Frontend', () => {
         user: { partnerId: 99, fullName: 'Operations Admin', role: 'ADMIN', partnerCode: 'DL-ADM-0001' },
       })
     );
+    const samplePartner = {
+      userId: 7,
+      partnerId: 7,
+      partnerCode: 'DL-IND-1042',
+      fullName: 'Arjun Sharma',
+      email: 'arjun.sharma@deliverylog.demo',
+      role: 'PARTNER',
+      active: true,
+      city: 'Bengaluru',
+      deliveryZone: 'Indiranagar',
+      vehicleType: 'Electric Scooter',
+      vehicleNumber: 'KA-01-EV-4829',
+      availabilityStatus: 'ONLINE',
+      rating: 4.92,
+      totalCompletedDeliveries: 3,
+    };
     vi.spyOn(partnerService, 'getNotifications').mockResolvedValue({ unreadCount: 0 });
+    vi.spyOn(partnerService, 'adminGetOverview').mockResolvedValue({
+      totalPartners: 1,
+      onlinePartners: 1,
+      onDeliveryPartners: 0,
+      offlinePartners: 0,
+      pendingAssignments: 0,
+      activeOrders: 0,
+      deliveredOrdersTotal: 3,
+      escalatedComplaints: 0,
+      openSupportTickets: 0,
+      todaysFleetEarnings: 0,
+    });
+    vi.spyOn(partnerService, 'adminGetOrders').mockResolvedValue({ content: [], page: 0, totalPages: 0, totalElements: 0 });
     vi.spyOn(partnerService, 'adminGetComplaints').mockResolvedValue([]);
     vi.spyOn(partnerService, 'adminGetSupportTickets').mockResolvedValue([]);
-    vi.spyOn(partnerService, 'adminGetPartners').mockResolvedValue([
-      {
-        userId: 7,
-        partnerId: 7,
-        partnerCode: 'DL-IND-1042',
-        fullName: 'Arjun Sharma',
-        email: 'arjun.sharma@deliverylog.demo',
-        role: 'PARTNER',
-        city: 'Bengaluru',
-        deliveryZone: 'Indiranagar',
-        vehicleType: 'Electric Scooter',
-        vehicleNumber: 'KA-01-EV-4829',
-        availabilityStatus: 'ONLINE',
-        rating: 4.92,
-        totalCompletedDeliveries: 3,
-      },
-    ]);
+    vi.spyOn(partnerService, 'adminGetPartners').mockResolvedValue([samplePartner]);
+    vi.spyOn(partnerService, 'adminSearchPartners').mockResolvedValue({
+      content: [samplePartner],
+      page: 0,
+      totalPages: 1,
+      totalElements: 1,
+    });
+    vi.spyOn(partnerService, 'adminGetShifts').mockResolvedValue({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+    vi.spyOn(partnerService, 'adminGetAnalytics').mockResolvedValue({
+      period: 'WEEKLY',
+      deliveredCount: 3,
+      completionRatePct: 100,
+      onTimeRatePct: 100,
+      totalEarnings: 350,
+      cancellationRatePct: 0,
+      cancelledOrRejectedCount: 0,
+    });
+    vi.spyOn(partnerService, 'adminGetAuditLogs').mockResolvedValue({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+
     const resetSpy = vi.spyOn(partnerService, 'adminIssueResetToken').mockResolvedValue({
       resetToken: 'reset-tok-xyz-123',
       expiresAt: new Date(Date.now() + 900000).toISOString(),
@@ -273,5 +306,63 @@ describe('DeliveryLog Frontend', () => {
 
     expect(resetSpy).toHaveBeenCalledWith(7);
     expect(await screen.findByTestId('reset-token-7')).toHaveTextContent('reset-tok-xyz-123');
+    expect(screen.getByRole('button', { name: /suspend account/i })).toBeInTheDocument();
+  });
+
+  it('supports Attendance Check-In on ShiftsPage', async () => {
+    localStorage.setItem(
+      'deliverylog_auth',
+      JSON.stringify({
+        accessToken: 'fake-token',
+        user: { partnerId: 1, fullName: 'Arjun', role: 'PARTNER', partnerCode: 'DL-IND-1042' },
+      })
+    );
+    vi.spyOn(partnerService, 'getNotifications').mockResolvedValue({ unreadCount: 0 });
+    vi.spyOn(partnerService, 'getShifts').mockResolvedValue([]);
+    vi.spyOn(partnerService, 'getAttendance').mockResolvedValue({
+      content: [],
+      summary: { totalRecords: 0, onTimeDays: 0, lateDays: 0, adherencePct: 100, totalWorkedMinutes: 0, currentlyCheckedIn: false },
+    });
+    const checkInSpy = vi.spyOn(partnerService, 'checkInAttendance').mockResolvedValue({
+      id: 1,
+      adherenceStatus: 'ON_TIME',
+      workedMinutes: 0,
+    });
+    vi.spyOn(partnerService, 'getProfile').mockResolvedValue({ partnerId: 1, role: 'PARTNER' });
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/shifts']}>
+          <ShiftsPage />
+        </MemoryRouter>
+      </AuthProvider>
+    );
+
+    const checkInBtn = await screen.findByRole('button', { name: /check in today/i });
+    fireEvent.click(checkInBtn);
+    expect(checkInSpy).toHaveBeenCalled();
+  });
+
+  it('displays Offline Banner in AppLayout when network disconnects', async () => {
+    localStorage.setItem(
+      'deliverylog_auth',
+      JSON.stringify({
+        accessToken: 'fake-token',
+        user: { partnerId: 1, fullName: 'Arjun', role: 'PARTNER', partnerCode: 'DL-IND-1042' },
+      })
+    );
+    vi.spyOn(partnerService, 'getNotifications').mockResolvedValue({ unreadCount: 0 });
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <AppLayout title="Test Shell">
+            <div>Shell Content</div>
+          </AppLayout>
+        </MemoryRouter>
+      </AuthProvider>
+    );
+    fireEvent(window, new Event('offline'));
+    expect(await screen.findByRole('status')).toHaveTextContent(/you appear to be offline/i);
   });
 });

@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Calculator, CreditCard, IndianRupee, Search, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Calculator, CreditCard, Download, IndianRupee, Search, Wallet } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import DashboardCard from '../../components/DashboardCard/DashboardCard';
 import Loading from '../../components/Loading/Loading';
 import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
-import { formatCurrency, formatDateTime, getStatusBadgeClass } from '../../utils/formatters';
+import { formatCurrency, formatDateTime, getStatusBadgeClass, downloadBlobFile } from '../../utils/formatters';
 
 export default function WalletPage() {
   const [summary, setSummary] = useState(null);
@@ -410,6 +410,20 @@ export default function WalletPage() {
             />
             <button type="submit" className="dl-btn dl-btn-secondary dl-btn-sm">
               Filter
+            </button>
+            <button
+              type="button"
+              className="dl-btn dl-btn-outline dl-btn-sm"
+              onClick={async () => {
+                try {
+                  const blob = await partnerService.exportWalletCsv(appliedFilters);
+                  downloadBlobFile(blob, 'deliverylog-wallet-ledger.csv');
+                } catch (err) {
+                  setError(getErrorMessage(err, 'Failed to export wallet ledger CSV.'));
+                }
+              }}
+            >
+              <Download size={14} /> Export CSV
             </button>
             {(appliedFilters.q || appliedFilters.from || appliedFilters.to) && (
               <button

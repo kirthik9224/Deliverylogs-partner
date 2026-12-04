@@ -1,12 +1,13 @@
 # DeliveryLog – Database Design & ER Diagram
 
-DeliveryLog uses a normalized **23-table** relational schema managed sequentially via **Flyway** across TiDB Cloud Starter (production), MySQL 8 (dev), and H2 MySQL-mode (local & automated integration tests):
+DeliveryLog uses a normalized **26-table** relational schema managed sequentially via **Flyway** across TiDB Cloud Starter (production), MySQL 8 (dev), and H2 MySQL-mode (local & automated integration tests):
 
 - `V1__init_schema.sql` — Core partner, order, location, shift, earnings, payout, notification, proof, support, and rejection lookup tables (`14` tables)
 - `V2__seed_demo_data.sql` — Standardized lookup seed records
 - `V3__complaints_reviews_wallet.sql` — Complaint problems, reviews, complaints, messages, wallet accounts & ledger (`6` tables)
 - `V4__partner_profile_photos.sql` — Durable `MEDIUMBLOB` partner profile avatar table (`1` table)
 - `V5__auth_security_tokens.sql` — Hashed refresh-token revocation & single-use password reset token tables (`2` tables)
+- `V6__v2_operations_and_hardening.sql` — Attendance check-in/adherence, admin audit trail, partner activity logs, `shifts.reminder_sent`, & composite performance indexes (`3` tables)
 
 ## Entity-Relationship Diagram
 
@@ -72,3 +73,6 @@ erDiagram
 21. **`partner_profile_photos`** – Binary avatar storage (`partner_id` unique FK `ON DELETE CASCADE`, `content_type`, `file_size`, `photo_data MEDIUMBLOB`, `updated_at`) (`V4`).
 22. **`refresh_tokens`** – Persisted SHA-256 `token_hash` (unique) with `revoked`, `expires_at`, and `idx_refresh_user` (`V5`).
 23. **`password_reset_tokens`** – Persisted SHA-256 `token_hash` (unique) with single-use `used`, 15-min `expires_at`, and `idx_reset_user` (`V5`).
+24. **`partner_attendance`** – Daily partner check-in/out & shift adherence grading (`ON_TIME`/`LATE`/`worked_minutes`) (`V6`).
+25. **`admin_audit_logs`** – Immutable audit trail of privileged admin actions with actor & `X-Request-Id` (`V6`).
+26. **`partner_activity_logs`** – Chronological operational activity timeline per partner (`V6`).

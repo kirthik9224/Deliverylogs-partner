@@ -8,6 +8,7 @@ import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.EarningRepository;
 import com.deliverylog.repository.OrderRepository;
 import com.deliverylog.repository.PayoutRepository;
+import com.deliverylog.util.InputValidationUtil;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -130,11 +131,7 @@ public class EarningsService {
     }
 
     private String csvCell(String raw) {
-        String safe = raw == null ? "" : raw;
-        if (!safe.isEmpty() && ("=+-@".indexOf(safe.charAt(0)) >= 0)) {
-            safe = "'" + safe;
-        }
-        return "\"" + safe.replace("\"", "\"\"") + "\"";
+        return InputValidationUtil.csvSafeCell(raw);
     }
 
     private LocalDateTime resolveRangeStart(String range, LocalDate today) {

@@ -6,23 +6,28 @@ import Loading from '../../components/Loading/Loading';
 import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
+import { formatStatusLabel } from '../../utils/formatters';
+
+const CATEGORIES = ['ALL', 'NEW_ORDER', 'DELIVERY_UPDATE', 'PAYMENT', 'SHIFT', 'SYSTEM'];
 
 export default function NotificationsPage() {
   const [data, setData] = useState({ content: [], unreadCount: 0, page: 0, totalPages: 0, totalElements: 0 });
+  const [category, setCategory] = useState('ALL');
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const loadNotifications = useCallback(async (page = 0) => {
     setError('');
     try {
-      const res = await partnerService.getNotifications(page, 15);
+      const res = await partnerService.getNotifications(page, 15, category, unreadOnly);
       setData(res);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load notifications.'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [category, unreadOnly]);
 
   useEffect(() => {
     loadNotifications(0);
@@ -56,18 +61,41 @@ export default function NotificationsPage() {
 
   return (
     <AppLayout title="Notifications">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
         <div>
           <h2 className="dl-section-title" style={{ margin: 0 }}>Alerts & Updates</h2>
           <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--dl-text-muted)' }}>
             {data.unreadCount} unread notifications
           </p>
         </div>
-        {data.unreadCount > 0 && (
-          <button type="button" className="dl-btn dl-btn-secondary dl-btn-sm" onClick={handleMarkAll}>
-            <CheckCheck size={15} /> Mark All Read
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={unreadOnly}
+              onChange={(e) => setUnreadOnly(e.target.checked)}
+            />
+            Unread only
+          </label>
+          {data.unreadCount > 0 && (
+            <button type="button" className="dl-btn dl-btn-secondary dl-btn-sm" onClick={handleMarkAll}>
+              <CheckCheck size={15} /> Mark All Read
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            className={`dl-btn dl-btn-sm ${category === cat ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+            onClick={() => setCategory(cat)}
+          >
+            {cat === 'ALL' ? 'All Categories' : formatStatusLabel(cat)}
           </button>
-        )}
+        ))}
       </div>
 
       {error && (
@@ -80,7 +108,7 @@ export default function NotificationsPage() {
         <div className="dl-empty-state">
           <Bell size={36} style={{ color: 'var(--dl-secondary)' }} />
           <h3>No Notifications</h3>
-          <p>Order dispatches, delivery updates, payouts, and shift alerts appear here.</p>
+          <p>Try switching filters—order dispatches, delivery updates, payouts, and shift alerts appear here.</p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

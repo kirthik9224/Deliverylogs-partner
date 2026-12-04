@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { History as HistoryIcon, Search, Star, MessageSquare } from 'lucide-react';
+import { History as HistoryIcon, Search, Star, MessageSquare, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AppLayout from '../../layouts/AppLayout';
 import Loading from '../../components/Loading/Loading';
@@ -13,6 +13,7 @@ import {
   formatStatusLabel,
   getPlatformMeta,
   getStatusBadgeClass,
+  downloadBlobFile,
 } from '../../utils/formatters';
 
 const FILTERS = ['ALL', 'DELIVERED', 'REJECTED', 'CANCELLED'];
@@ -149,6 +150,20 @@ export default function HistoryPage() {
           </div>
           <button type="submit" className="dl-btn dl-btn-secondary dl-btn-sm">
             Search
+          </button>
+          <button
+            type="button"
+            className="dl-btn dl-btn-outline dl-btn-sm"
+            onClick={async () => {
+              try {
+                const blob = await orderService.exportHistoryCsv(statusFilter, appliedQuery);
+                downloadBlobFile(blob, `deliverylog-history-${statusFilter.toLowerCase()}.csv`);
+              } catch (err) {
+                setError(getErrorMessage(err, 'Failed to export order history CSV.'));
+              }
+            }}
+          >
+            <Download size={14} /> Export CSV
           </button>
           {appliedQuery && (
             <button

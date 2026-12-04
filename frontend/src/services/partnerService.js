@@ -62,8 +62,8 @@ export const partnerService = {
     const { data } = await api.patch(`/shifts/${id}/cancel`);
     return data;
   },
-  async getNotifications(page = 0, size = 20) {
-    const { data } = await api.get('/notifications', { params: { page, size } });
+  async getNotifications(page = 0, size = 20, category = 'ALL', unreadOnly = false) {
+    const { data } = await api.get('/notifications', { params: { page, size, category, unreadOnly } });
     return data;
   },
   async markNotificationRead(id) {
@@ -172,6 +172,92 @@ export const partnerService = {
   },
   async adminIssueResetToken(userId) {
     const { data } = await api.post(`/admin/users/${userId}/reset-token`);
+    return data;
+  },
+  async getAttendance(page = 0, size = 10, filters = {}) {
+    const params = { page, size };
+    if (filters.from) params.from = filters.from;
+    if (filters.to) params.to = filters.to;
+    const { data } = await api.get('/attendance', { params });
+    return data;
+  },
+  async checkInAttendance(notes = '') {
+    const { data } = await api.post('/attendance/check-in', { notes });
+    return data;
+  },
+  async checkOutAttendance(notes = '') {
+    const { data } = await api.post('/attendance/check-out', { notes });
+    return data;
+  },
+  async getPartnerAnalytics(period = 'WEEKLY') {
+    const { data } = await api.get('/analytics/performance', { params: { period } });
+    return data;
+  },
+  async getActivityFeed(page = 0, size = 15) {
+    const { data } = await api.get('/activity', { params: { page, size } });
+    return data;
+  },
+  async exportWalletCsv(filters = {}) {
+    const params = {};
+    if (filters.q && filters.q.trim()) params.q = filters.q.trim();
+    if (filters.from) params.from = filters.from;
+    if (filters.to) params.to = filters.to;
+    const response = await api.get('/wallet/transactions/export', { params, responseType: 'blob' });
+    return response.data;
+  },
+  async adminGetOverview() {
+    const { data } = await api.get('/admin/overview');
+    return data;
+  },
+  async adminGetOrders(status = 'ALL', q = '', page = 0, size = 10) {
+    const params = { status, page, size };
+    if (q && q.trim()) params.q = q.trim();
+    const { data } = await api.get('/admin/orders', { params });
+    return data;
+  },
+  async adminCreateOrder(payload) {
+    const { data } = await api.post('/admin/orders', payload);
+    return data;
+  },
+  async adminAssignOrder(orderId, payload) {
+    const { data } = await api.post(`/admin/orders/${orderId}/assign`, payload);
+    return data;
+  },
+  async adminSearchPartners(q = '', page = 0, size = 15) {
+    const params = { page, size };
+    if (q && q.trim()) params.q = q.trim();
+    const { data } = await api.get('/admin/partners/search', { params });
+    return data;
+  },
+  async adminUpdatePartnerStatus(partnerId, payload) {
+    const { data } = await api.patch(`/admin/partners/${partnerId}/status`, payload);
+    return data;
+  },
+  async adminGetShifts(page = 0, size = 15) {
+    const { data } = await api.get('/admin/shifts', { params: { page, size } });
+    return data;
+  },
+  async adminCreateShift(payload) {
+    const { data } = await api.post('/admin/shifts', payload);
+    return data;
+  },
+  async adminCancelShift(shiftId) {
+    const { data } = await api.patch(`/admin/shifts/${shiftId}/cancel`);
+    return data;
+  },
+  async adminGetAnalytics(period = 'WEEKLY') {
+    const { data } = await api.get('/admin/analytics', { params: { period } });
+    return data;
+  },
+  async adminExportOperationsCsv(period = 'WEEKLY') {
+    const response = await api.get('/admin/reports/operations.csv', {
+      params: { period },
+      responseType: 'blob',
+    });
+    return response.data;
+  },
+  async adminGetAuditLogs(page = 0, size = 15) {
+    const { data } = await api.get('/admin/audit-logs', { params: { page, size } });
     return data;
   },
 };

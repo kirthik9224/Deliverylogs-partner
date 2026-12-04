@@ -13,10 +13,7 @@ import com.deliverylog.repository.DeliveryPartnerRepository;
 import com.deliverylog.repository.PartnerProfilePhotoRepository;
 import com.deliverylog.repository.UserRepository;
 import com.deliverylog.util.InputValidationUtil;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import javax.imageio.ImageIO;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -109,7 +106,7 @@ public class ProfileService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Profile photo size must not exceed 2 MB");
         }
 
-        String detectedContentType = detectAndVerifyImageContentType(bytes);
+        String detectedContentType = InputValidationUtil.detectAndVerifyImageContentType(bytes);
 
         PartnerProfilePhoto photo = photoRepository.findByPartnerId(partner.getId())
                 .orElseGet(PartnerProfilePhoto::new);
@@ -144,48 +141,5 @@ public class ProfileService {
         partner.setProfilePhotoUrl(null);
         partner = partnerRepository.save(partner);
         return mapper.toProfileResponse(partner);
-    }
-
-    private String detectAndVerifyImageContentType(byte[] bytes) {
-        String mimeType;
-        if (isJpeg(bytes)) {
-            mimeType = "image/jpeg";
-        } else if (isPng(bytes)) {
-            mimeType = "image/png";
-        } else {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Unsupported file format. Only valid JPG, JPEG, and PNG images are allowed");
-        }
-
-        try {
-            BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
-            if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
-                throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Uploaded file is not a valid readable JPG or PNG image");
-            }
-        } catch (IOException ex) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Uploaded file is corrupted or not a valid image");
-        }
-        return mimeType;
-    }
-
-    private boolean isJpeg(byte[] bytes) {
-        return bytes.length >= 3
-                && (bytes[0] & 0xFF) == 0xFF
-                && (bytes[1] & 0xFF) == 0xD8
-                && (bytes[2] & 0xFF) == 0xFF;
-    }
-
-    private boolean isPng(byte[] bytes) {
-        return bytes.length >= 8
-                && (bytes[0] & 0xFF) == 0x89
-                && bytes[1] == 0x50
-                && bytes[2] == 0x4E
-                && bytes[3] == 0x47
-                && bytes[4] == 0x0D
-                && bytes[5] == 0x0A
-                && bytes[6] == 0x1A
-                && bytes[7] == 0x0A;
     }
 }

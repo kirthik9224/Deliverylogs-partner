@@ -19,6 +19,12 @@ export const orderService = {
     const { data } = await api.get('/orders/history', { params });
     return data;
   },
+  async exportHistoryCsv(status = 'ALL', q = '') {
+    const params = { status };
+    if (q && q.trim()) params.q = q.trim();
+    const response = await api.get('/orders/history/export', { params, responseType: 'blob' });
+    return response.data;
+  },
   async getOrder(id) {
     const { data } = await api.get(`/orders/${id}`);
     return data;

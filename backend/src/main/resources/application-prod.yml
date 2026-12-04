@@ -9,14 +9,11 @@ spring:
       minimum-idle: 2
       connection-timeout: 30000
       idle-timeout: 180000
-      max-lifetime: 300000
+      max-lifetime: 240000
       keepalive-time: 60000
       connection-test-query: SELECT 1
   jpa:
     show-sql: false
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.TiDBDialect
 
 logging:
   level:

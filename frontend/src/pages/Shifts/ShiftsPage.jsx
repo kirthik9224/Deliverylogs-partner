@@ -1,11 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
-import { CalendarClock, Clock, Play, Plus, Square, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Clock, LogIn, LogOut, Play, Plus, Square, XCircle } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import Loading from '../../components/Loading/Loading';
 import { useAuth } from '../../hooks/useAuth';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
-import { formatDateTime, getStatusBadgeClass } from '../../utils/formatters';
+import { formatDateOnly, formatDateTime, getStatusBadgeClass } from '../../utils/formatters';
 
 function defaultScheduleSlot() {
   const start = new Date(Date.now() + 2 * 3600 * 1000);
@@ -17,6 +17,7 @@ function defaultScheduleSlot() {
 export default function ShiftsPage() {
   const { user, refreshProfile } = useAuth();
   const [shifts, setShifts] = useState([]);
+  const [attendance, setAttendance] = useState({ content: [], summary: null });
   const [shiftTitle, setShiftTitle] = useState('Evening Delivery Shift');
   const [scheduleForm, setScheduleForm] = useState(() => defaultScheduleSlot());
   const [loading, setLoading] = useState(true);
@@ -27,14 +28,48 @@ export default function ShiftsPage() {
   const loadShifts = useCallback(async () => {
     setError('');
     try {
-      const data = await partnerService.getShifts();
-      setShifts(data);
+      const [shiftsRes, attRes] = await Promise.all([
+        partnerService.getShifts(),
+        partnerService.getAttendance(0, 5),
+      ]);
+      setShifts(shiftsRes);
+      setAttendance(attRes || { content: [], summary: null });
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load shifts.'));
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleAttendanceCheckIn = async () => {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await partnerService.checkInAttendance('');
+      setMessage(`Attendance checked in (${res.adherenceStatus}).`);
+      await Promise.all([loadShifts(), refreshProfile()]);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Attendance check-in failed.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAttendanceCheckOut = async () => {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await partnerService.checkOutAttendance('');
+      setMessage(`Checked out. Logged ${res.workedMinutes} attendance minutes.`);
+      await loadShifts();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Attendance check-out failed.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     loadShifts();
@@ -175,6 +210,71 @@ export default function ShiftsPage() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Daily Attendance Check-In / Adherence Card */}
+      <div className="dl-card" style={{ marginBottom: '20px' }}>
+        <div className="dl-card-header" style={{ flexWrap: 'wrap' }}>
+          <div>
+            <h2 className="dl-card-title" style={{ margin: 0 }}>Daily Attendance & Adherence</h2>
+            <span style={{ fontSize: '0.8rem', color: 'var(--dl-text-muted)' }}>
+              {attendance.summary
+                ? `30-Day Adherence: ${attendance.summary.adherencePct}% (${attendance.summary.onTimeDays} On-Time / ${attendance.summary.lateDays} Late)`
+                : 'Check in at the start of your working day'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {attendance.summary?.currentlyCheckedIn ? (
+              <button
+                type="button"
+                className="dl-btn dl-btn-danger dl-btn-sm"
+                disabled={busy}
+                onClick={handleAttendanceCheckOut}
+              >
+                <LogOut size={14} /> Check Out Today
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="dl-btn dl-btn-success dl-btn-sm"
+                disabled={busy}
+                onClick={handleAttendanceCheckIn}
+              >
+                <LogIn size={14} /> Check In Today
+              </button>
+            )}
+          </div>
+        </div>
+        {(attendance.content || []).length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {attendance.content.map((a) => (
+              <div
+                key={a.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  padding: '8px 10px',
+                  borderRadius: '10px',
+                  background: 'var(--dl-bg-light)',
+                  fontSize: '0.84rem',
+                }}
+              >
+                <span>
+                  <strong>{formatDateOnly(a.attendanceDate)}</strong>
+                  {a.shiftTitle ? ` • ${a.shiftTitle}` : ''} • In: {formatDateTime(a.checkInAt)}
+                  {a.checkOutAt ? ` • Out: ${formatDateTime(a.checkOutAt)} (${a.workedMinutes}m)` : ' • Active'}
+                </span>
+                <span className={`dl-badge ${a.adherenceStatus === 'ON_TIME' ? 'dl-badge-success' : 'dl-badge-warning'}`}>
+                  <CheckCircle2 size={12} style={{ marginRight: 4 }} />
+                  {a.adherenceStatus}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="dl-grid-2">

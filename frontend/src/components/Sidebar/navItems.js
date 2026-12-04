@@ -12,6 +12,7 @@ import {
   HelpCircle,
   User,
   ShieldCheck,
+  Activity,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -23,6 +24,7 @@ export const NAV_ITEMS = [
   { to: '/history', label: 'History & Reviews', icon: History },
   { to: '/complaints', label: 'Complaints & Issues', icon: MessageSquareWarning },
   { to: '/shifts', label: 'My Shifts', icon: CalendarClock },
+  { to: '/activity', label: 'Activity Log', icon: Activity },
   { to: '/accounts', label: 'Account Linking', icon: Link2 },
   { to: '/notifications', label: 'Notifications', icon: Bell },
   { to: '/support', label: 'Support', icon: HelpCircle },

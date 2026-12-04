@@ -1,6 +1,14 @@
 # DeliveryLog – Release Notes
 
-## Unreleased Hardening & Feature Release (`V5`)
+## V2 Operations Platform (`V6` — Local Verified, Pending Production Rollout Approval)
+- **Database (`V6__v2_operations_and_hardening.sql`):** Added `partner_attendance`, `admin_audit_logs`, `partner_activity_logs`, `shifts.reminder_sent`, and composite operational indexes (`26` total tables). Cleaned deprecated `TiDBDialect` property & tuned Hikari `max-lifetime: 240000` in `application-prod.yml`.
+- **Admin Operations Console (`/admin`):** Expanded into 7 operational tabs (**Overview**, **Orders & Dispatch** with atomic `PESSIMISTIC_WRITE` assignment, **Complaints**, **Support Tickets**, **Partners** with search + suspend/activate + reset tokens, **Shifts** roster management, and **Fleet Analytics + Audit Trail**).
+- **Partner Operations & Real-Time:** Added Daily Attendance check-in/out & adherence stats (`ShiftsPage`), `/activity` timeline (`ActivityPage`), single-use SSE stream tickets (`/api/events/ticket` -> `/api/events/stream`) + `30s` fallback sync (`useRealtimeEvents`), idempotent `@Scheduled` shift reminders, and category/unread filters on `NotificationsPage`.
+- **Analytics, CSV Exports & Proof Hardening:** Added `DAILY`/`WEEKLY`/`MONTHLY` analytics (`DashboardPage`), formula-safe CSV exports for Order History, Wallet Ledger, and Admin Operations, magic-byte PNG/JPEG validation on delivery proof images, and a global Offline Banner (`AppLayout`).
+
+---
+
+## Live Production Baseline (`e56e229` / `V5`)
 
 ### Security & Role-Based Access Control
 - Added `@PreAuthorize("hasRole('ADMIN')")` protection on `/api/admin/**` and complaint analysis/escalation endpoints (`/api/complaints/{id}/analyze`, `/api/complaints/{id}/escalate`).

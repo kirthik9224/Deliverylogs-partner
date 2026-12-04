@@ -119,3 +119,25 @@ Invalid transitions return **HTTP 400 Bad Request**.
 | PATCH | `/api/admin/support/tickets/{id}` | Transition ticket status (`OPEN`/`IN_PROGRESS`/`RESOLVED`/`CLOSED`) |
 | GET | `/api/admin/partners` | List registered partner profiles |
 | POST | `/api/admin/users/{userId}/reset-token` | Generate single-use 15-min password reset token for a user |
+| GET | `/api/admin/overview` | Fleet status counts, pending/active orders, escalations & today's earnings |
+| GET / POST | `/api/admin/orders` | Search/paginate fleet orders or create operational order |
+| POST | `/api/admin/orders/{id}/assign` | Atomically dispatch/reassign order to partner (`PESSIMISTIC_WRITE`) |
+| GET | `/api/admin/partners/search?q=&page=&size=` | Search & paginate partners with account active status |
+| PATCH | `/api/admin/partners/{partnerId}/status` | Activate or suspend partner account (immediately revokes sessions) |
+| GET / POST | `/api/admin/shifts` | Fleet shift roster list or schedule shift for partner |
+| PATCH | `/api/admin/shifts/{id}/cancel` | Cancel scheduled shift |
+| GET | `/api/admin/analytics?period=WEEKLY` | Fleet-wide `DAILY`/`WEEKLY`/`MONTHLY` analytics |
+| GET | `/api/admin/reports/operations.csv` | Formula-safe fleet operations CSV report |
+| GET | `/api/admin/audit-logs?page=&size=` | Paginated immutable administrative audit trail |
+
+### V2 Partner Operations, Attendance, Analytics & SSE Events
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/attendance?from=&to=&page=&size=` | Paginated attendance log & 30-day adherence summary |
+| POST | `/api/attendance/check-in` | Record daily check-in (`ON_TIME`/`LATE`, prevents duplicate `409`) |
+| POST | `/api/attendance/check-out` | Record daily check-out & compute worked minutes |
+| GET | `/api/analytics/performance?period=WEEKLY` | `DAILY`/`WEEKLY`/`MONTHLY` metrics & platform breakdown |
+| GET | `/api/activity?page=&size=` | Unified partner operational activity timeline |
+| GET | `/api/orders/history/export` | Formula-safe Order History CSV download |
+| GET | `/api/wallet/transactions/export` | Formula-safe Wallet Ledger CSV download |
+| POST / GET | `/api/events/ticket` / `/api/events/stream?ticket=` | Single-use 60s ticket exchange + Server-Sent Events (`SseEmitter`) |

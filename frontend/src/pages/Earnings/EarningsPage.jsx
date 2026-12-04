@@ -7,7 +7,7 @@ import Loading from '../../components/Loading/Loading';
 import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { earningsService } from '../../services/earningsService';
 import { getErrorMessage } from '../../services/api';
-import { formatCurrency, formatDateOnly, getStatusBadgeClass } from '../../utils/formatters';
+import { formatCurrency, formatDateOnly, getStatusBadgeClass, downloadBlobFile } from '../../utils/formatters';
 
 const RANGES = ['TODAY', 'WEEK', 'MONTH', 'ALL'];
 
@@ -47,14 +47,7 @@ export default function EarningsPage() {
     setError('');
     try {
       const blob = await earningsService.exportStatementCsv(range);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `deliverylog-earnings-${range.toLowerCase()}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      downloadBlobFile(blob, `deliverylog-earnings-${range.toLowerCase()}.csv`);
     } catch (err) {
       setError(getErrorMessage(err, 'Could not download earnings statement.'));
     } finally {

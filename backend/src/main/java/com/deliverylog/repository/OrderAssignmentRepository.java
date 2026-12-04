@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrderAssignmentRepository extends JpaRepository<OrderAssignment, Long> {
     List<OrderAssignment> findByPartnerIdAndAssignmentStatusOrderByAssignedAtDesc(Long partnerId, AssignmentStatus status);
+    List<OrderAssignment> findByOrderId(Long orderId);
     Optional<OrderAssignment> findByOrderIdAndPartnerId(Long orderId, Long partnerId);
     long countByPartnerIdAndAssignmentStatus(Long partnerId, AssignmentStatus status);
 }

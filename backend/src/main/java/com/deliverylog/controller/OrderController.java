@@ -3,10 +3,13 @@ package com.deliverylog.controller;
 import com.deliverylog.dto.OrderDtos;
 import com.deliverylog.entity.DeliveryPartner;
 import com.deliverylog.security.UserPrincipal;
+import com.deliverylog.service.AnalyticsService;
 import com.deliverylog.service.OrderService;
 import com.deliverylog.service.PartnerLookupService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -16,10 +19,15 @@ import org.springframework.web.bind.annotation.*;
 public class OrderController {
 
     private final OrderService orderService;
+    private final AnalyticsService analyticsService;
     private final PartnerLookupService lookupService;
 
-    public OrderController(OrderService orderService, PartnerLookupService lookupService) {
+    public OrderController(
+            OrderService orderService,
+            AnalyticsService analyticsService,
+            PartnerLookupService lookupService) {
         this.orderService = orderService;
+        this.analyticsService = analyticsService;
         this.lookupService = lookupService;
     }
 
@@ -47,6 +55,19 @@ public class OrderController {
             @RequestParam(defaultValue = "10") int size) {
         DeliveryPartner partner = lookupService.getPartner(principal);
         return ResponseEntity.ok(orderService.getOrderHistory(partner.getId(), status, timing, q, page, size));
+    }
+
+    @GetMapping(value = "/history/export", produces = "text/csv")
+    public ResponseEntity<String> exportHistoryCsv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(required = false) String q) {
+        DeliveryPartner partner = lookupService.getPartner(principal);
+        String csv = analyticsService.exportOrderHistoryCsv(partner.getId(), status, q);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=deliverylog-order-history.csv")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(csv);
     }
 
     @GetMapping("/rejection-reasons")

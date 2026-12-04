@@ -1,21 +1,82 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { CheckCircle2, KeyRound, ShieldAlert, ShieldCheck, Ticket, Users } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardList,
+  Download,
+  KeyRound,
+  Plus,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Ticket,
+  UserCheck,
+  UserX,
+  Users,
+} from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
+import DashboardCard from '../../components/DashboardCard/DashboardCard';
 import Loading from '../../components/Loading/Loading';
+import PaginationBar from '../../components/PaginationBar/PaginationBar';
 import { useAuth } from '../../hooks/useAuth';
 import { partnerService } from '../../services/partnerService';
 import { getErrorMessage } from '../../services/api';
-import { formatCurrency, formatDateTime, getStatusBadgeClass } from '../../utils/formatters';
+import {
+  downloadBlobFile,
+  formatCurrency,
+  formatDateTime,
+  getStatusBadgeClass,
+} from '../../utils/formatters';
+
+function defaultAdminShift() {
+  const start = new Date(Date.now() + 2 * 3600 * 1000);
+  const end = new Date(start.getTime() + 4 * 3600 * 1000);
+  const toLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return { partnerId: '', shiftTitle: 'Operations Peak Slot', scheduledStart: toLocal(start), scheduledEnd: toLocal(end), notes: '' };
+}
 
 export default function AdminPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
 
-  const [tab, setTab] = useState('complaints');
+  const [tab, setTab] = useState('overview');
+  const [overview, setOverview] = useState(null);
+  const [ordersPage, setOrdersPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [orderStatus, setOrderStatus] = useState('ALL');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [assignPartnerMap, setAssignPartnerMap] = useState({});
+  const [createOrderForm, setCreateOrderForm] = useState({
+    platform: 'ZOMATO',
+    pickupName: '',
+    pickupAddress: '',
+    dropoffAddress: '',
+    customerName: '',
+    customerPhone: '9876501122',
+    orderItemsSummary: '1x Combo Meal',
+    itemCount: 1,
+    orderValue: 320,
+    estimatedDistanceKm: 3.5,
+    estimatedDurationMin: 25,
+    estimatedEarnings: 65,
+    assignPartnerId: '',
+  });
+
   const [complaints, setComplaints] = useState([]);
   const [tickets, setTickets] = useState([]);
-  const [partners, setPartners] = useState([]);
+  const [partnersPage, setPartnersPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [partnerQuery, setPartnerQuery] = useState('');
+  const [allPartners, setAllPartners] = useState([]);
+
+  const [shiftsPage, setShiftsPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [shiftForm, setShiftForm] = useState(() => defaultAdminShift());
+
+  const [analyticsPeriod, setAnalyticsPeriod] = useState('WEEKLY');
+  const [analytics, setAnalytics] = useState(null);
+  const [auditPage, setAuditPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
@@ -27,23 +88,35 @@ export default function AdminPage() {
 
   const loadAdminData = useCallback(async () => {
     if (!isAdmin) return;
-    setLoading(true);
     setError('');
     try {
-      const [compRes, tickRes, partRes] = await Promise.all([
-        partnerService.adminGetComplaints('ALL', 'ALL'),
-        partnerService.adminGetSupportTickets(),
-        partnerService.adminGetPartners(),
-      ]);
+      const [ovRes, ordRes, compRes, tickRes, partAllRes, partSearchRes, shiftRes, anaRes, audRes] =
+        await Promise.all([
+          partnerService.adminGetOverview(),
+          partnerService.adminGetOrders(orderStatus, orderQuery, 0, 10),
+          partnerService.adminGetComplaints('ALL', 'ALL'),
+          partnerService.adminGetSupportTickets(),
+          partnerService.adminGetPartners(),
+          partnerService.adminSearchPartners(partnerQuery, 0, 12),
+          partnerService.adminGetShifts(0, 12),
+          partnerService.adminGetAnalytics(analyticsPeriod),
+          partnerService.adminGetAuditLogs(0, 12),
+        ]);
+      setOverview(ovRes);
+      setOrdersPage(ordRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
       setComplaints(compRes || []);
       setTickets(tickRes || []);
-      setPartners(partRes || []);
+      setAllPartners(partAllRes || []);
+      setPartnersPage(partSearchRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setShiftsPage(shiftRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setAnalytics(anaRes);
+      setAuditPage(audRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load admin operations data.'));
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, orderStatus, orderQuery, partnerQuery, analyticsPeriod]);
 
   useEffect(() => {
     loadAdminData();
@@ -76,6 +149,8 @@ export default function AdminPage() {
     );
   }
 
+  const activeAssignablePartners = (allPartners || []).filter((p) => p.role !== 'ADMIN');
+
   return (
     <AppLayout title="Admin Operations">
       {message && (
@@ -90,6 +165,20 @@ export default function AdminPage() {
       )}
 
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: 16 }}>
+        <button
+          type="button"
+          className={`dl-btn dl-btn-sm ${tab === 'overview' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+          onClick={() => setTab('overview')}
+        >
+          <BarChart3 size={15} /> Overview
+        </button>
+        <button
+          type="button"
+          className={`dl-btn dl-btn-sm ${tab === 'orders' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+          onClick={() => setTab('orders')}
+        >
+          <ClipboardList size={15} /> Orders & Dispatch ({ordersPage.totalElements || 0})
+        </button>
         <button
           type="button"
           className={`dl-btn dl-btn-sm ${tab === 'complaints' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
@@ -109,10 +198,204 @@ export default function AdminPage() {
           className={`dl-btn dl-btn-sm ${tab === 'partners' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
           onClick={() => setTab('partners')}
         >
-          <Users size={15} /> Partners ({partners.length})
+          <Users size={15} /> Partners ({partnersPage.totalElements || allPartners.length})
+        </button>
+        <button
+          type="button"
+          className={`dl-btn dl-btn-sm ${tab === 'shifts' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+          onClick={() => setTab('shifts')}
+        >
+          <CalendarClock size={15} /> Shifts ({shiftsPage.totalElements || 0})
+        </button>
+        <button
+          type="button"
+          className={`dl-btn dl-btn-sm ${tab === 'audit' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+          onClick={() => setTab('audit')}
+        >
+          <Activity size={15} /> Analytics & Audit
         </button>
       </div>
 
+      {/* TAB 1: FLEET OVERVIEW */}
+      {tab === 'overview' && overview && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="dl-grid-stats">
+            <DashboardCard title="Total Partners" value={overview.totalPartners} subtitle={`${overview.onlinePartners} online · ${overview.onDeliveryPartners} on delivery`} icon={Users} tone="primary" onClick={() => setTab('partners')} />
+            <DashboardCard title="Pending / Active Orders" value={`${overview.pendingAssignments} / ${overview.activeOrders}`} subtitle={`${overview.deliveredOrdersTotal} total delivered`} icon={ClipboardList} tone="warning" onClick={() => setTab('orders')} />
+            <DashboardCard title="Open Escalations" value={overview.escalatedComplaints} subtitle={`${overview.openSupportTickets} open support tickets`} icon={ShieldAlert} tone="danger" onClick={() => setTab('complaints')} />
+            <DashboardCard title="Today's Fleet Earnings" value={formatCurrency(overview.todaysFleetEarnings)} subtitle="Settled deliveries today" icon={BarChart3} tone="success" onClick={() => setTab('audit')} />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ORDERS & DISPATCH */}
+      {tab === 'orders' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form
+            className="dl-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              runAction(
+                'create_order',
+                async () => {
+                  await partnerService.adminCreateOrder({
+                    ...createOrderForm,
+                    itemCount: Number(createOrderForm.itemCount),
+                    orderValue: Number(createOrderForm.orderValue),
+                    estimatedDistanceKm: Number(createOrderForm.estimatedDistanceKm),
+                    estimatedDurationMin: Number(createOrderForm.estimatedDurationMin),
+                    estimatedEarnings: Number(createOrderForm.estimatedEarnings),
+                    assignPartnerId: createOrderForm.assignPartnerId ? Number(createOrderForm.assignPartnerId) : null,
+                  });
+                  setCreateOrderForm((p) => ({ ...p, pickupName: '', pickupAddress: '', dropoffAddress: '', customerName: '' }));
+                },
+                'Operational order created.'
+              );
+            }}
+          >
+            <h3 className="dl-card-title" style={{ marginBottom: 10 }}>
+              <Plus size={15} style={{ verticalAlign: 'middle' }} /> Create & Dispatch Order
+            </h3>
+            <div className="dl-grid-3" style={{ gap: 10 }}>
+              <select
+                className="dl-select"
+                value={createOrderForm.platform}
+                onChange={(e) => setCreateOrderForm((p) => ({ ...p, platform: e.target.value }))}
+              >
+                <option value="ZOMATO">ZOMATO</option>
+                <option value="SWIGGY">SWIGGY</option>
+                <option value="AMAZON">AMAZON</option>
+              </select>
+              <input
+                className="dl-input"
+                placeholder="Pickup merchant name"
+                value={createOrderForm.pickupName}
+                onChange={(e) => setCreateOrderForm((p) => ({ ...p, pickupName: e.target.value }))}
+                required
+              />
+              <input
+                className="dl-input"
+                placeholder="Pickup address"
+                value={createOrderForm.pickupAddress}
+                onChange={(e) => setCreateOrderForm((p) => ({ ...p, pickupAddress: e.target.value }))}
+                required
+              />
+              <input
+                className="dl-input"
+                placeholder="Drop-off address"
+                value={createOrderForm.dropoffAddress}
+                onChange={(e) => setCreateOrderForm((p) => ({ ...p, dropoffAddress: e.target.value }))}
+                required
+              />
+              <input
+                className="dl-input"
+                placeholder="Customer name"
+                value={createOrderForm.customerName}
+                onChange={(e) => setCreateOrderForm((p) => ({ ...p, customerName: e.target.value }))}
+                required
+              />
+              <select
+                className="dl-select"
+                value={createOrderForm.assignPartnerId}
+                onChange={(e) => setCreateOrderForm((p) => ({ ...p, assignPartnerId: e.target.value }))}
+              >
+                <option value="">Assign later...</option>
+                {activeAssignablePartners.map((p) => (
+                  <option key={p.partnerId} value={p.partnerId}>
+                    {p.fullName} ({p.partnerCode})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <button type="submit" className="dl-btn dl-btn-primary dl-btn-sm" disabled={busyId === 'create_order'}>
+                Create Order
+              </button>
+            </div>
+          </form>
+
+          <div className="dl-card">
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+              <select className="dl-select" style={{ width: 170 }} value={orderStatus} onChange={(e) => setOrderStatus(e.target.value)}>
+                <option value="ALL">All Statuses</option>
+                <option value="ASSIGNED">ASSIGNED</option>
+                <option value="ACCEPTED">ACCEPTED</option>
+                <option value="IN_TRANSIT">IN_TRANSIT</option>
+                <option value="DELIVERED">DELIVERED</option>
+                <option value="CANCELLED">CANCELLED</option>
+              </select>
+              <input
+                className="dl-input"
+                style={{ flex: 1, minWidth: 200 }}
+                placeholder="Search order code, pickup, customer..."
+                value={orderQuery}
+                onChange={(e) => setOrderQuery(e.target.value)}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(ordersPage.content || []).map((o) => {
+                const targetPartnerId = assignPartnerMap[o.id] ?? (o.assignedPartnerId ? String(o.assignedPartnerId) : '');
+                const canAssign = o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && o.status !== 'REJECTED';
+                return (
+                  <div key={o.id} style={{ padding: 12, borderRadius: 12, border: '1px solid var(--dl-border)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <strong>{o.orderCode}</strong> ({o.platform}) — {o.pickupName} → {o.customerName}
+                      <div style={{ fontSize: '0.8rem', color: 'var(--dl-text-muted)', marginTop: 4 }}>
+                        Est: {formatCurrency(o.estimatedEarnings)} · Assigned: {o.assignedPartnerName || 'Unassigned'} · {formatDateTime(o.createdAt)}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span className={`dl-badge ${getStatusBadgeClass(o.status)}`}>{o.status}</span>
+                      {canAssign && (
+                        <>
+                          <select
+                            className="dl-select"
+                            style={{ width: 190 }}
+                            value={targetPartnerId}
+                            onChange={(e) => setAssignPartnerMap((p) => ({ ...p, [o.id]: e.target.value }))}
+                          >
+                            <option value="">Select partner...</option>
+                            {activeAssignablePartners.map((p) => (
+                              <option key={p.partnerId} value={p.partnerId}>
+                                {p.fullName} ({p.partnerCode})
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="dl-btn dl-btn-secondary dl-btn-sm"
+                            disabled={!targetPartnerId || busyId === `ord_${o.id}`}
+                            onClick={() =>
+                              runAction(
+                                `ord_${o.id}`,
+                                () => partnerService.adminAssignOrder(o.id, { partnerId: Number(targetPartnerId) }),
+                                `Order ${o.orderCode} dispatched.`
+                              )
+                            }
+                          >
+                            Dispatch
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <PaginationBar
+              page={ordersPage.page || 0}
+              totalPages={ordersPage.totalPages || 0}
+              totalElements={ordersPage.totalElements || 0}
+              onPageChange={(nextPage) =>
+                partnerService.adminGetOrders(orderStatus, orderQuery, nextPage, 10).then(setOrdersPage)
+              }
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: COMPLAINTS */}
       {tab === 'complaints' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {complaints.length === 0 ? (
@@ -222,6 +505,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* TAB 4: SUPPORT TICKETS */}
       {tab === 'tickets' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {tickets.map((t) => {
@@ -283,56 +567,292 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* TAB 5: PARTNERS */}
       {tab === 'partners' && (
-        <div className="dl-grid-2">
-          {partners.map((p) => {
-            const issued = resetTokens[p.userId];
-            return (
-              <div key={p.partnerId} className="dl-card">
-                <div className="dl-card-header">
-                  <strong>{p.fullName}</strong>
-                  <span className={`dl-badge ${getStatusBadgeClass(p.availabilityStatus)}`}>
-                    {p.availabilityStatus}
-                  </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="dl-card" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Search size={15} style={{ color: 'var(--dl-text-muted)' }} />
+            <input
+              type="search"
+              className="dl-input"
+              placeholder="Search partners by name, code, email, or city..."
+              value={partnerQuery}
+              onChange={(e) => setPartnerQuery(e.target.value)}
+            />
+          </div>
+
+          <div className="dl-grid-2">
+            {(partnersPage.content || []).map((p) => {
+              const issued = resetTokens[p.userId];
+              return (
+                <div key={p.partnerId} className="dl-card">
+                  <div className="dl-card-header">
+                    <strong>{p.fullName}</strong>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <span className={`dl-badge ${p.active ? 'dl-badge-success' : 'dl-badge-danger'}`}>
+                        {p.active ? 'ACTIVE' : 'SUSPENDED'}
+                      </span>
+                      <span className={`dl-badge ${getStatusBadgeClass(p.availabilityStatus)}`}>
+                        {p.availabilityStatus}
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--dl-text-muted)' }}>
+                    {p.partnerCode} • {p.role} • {p.email} • ★ {p.rating} ({p.totalCompletedDeliveries} deliveries)
+                  </div>
+                  <div style={{ fontSize: '0.84rem', marginTop: 6 }}>
+                    {p.city} ({p.deliveryZone}) • {p.vehicleType} ({p.vehicleNumber})
+                  </div>
+                  {p.role !== 'ADMIN' && (
+                    <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="dl-btn dl-btn-outline dl-btn-sm"
+                          disabled={busyId === `rt_${p.userId}`}
+                          onClick={() =>
+                            runAction(
+                              `rt_${p.userId}`,
+                              async () => {
+                                const res = await partnerService.adminIssueResetToken(p.userId);
+                                setResetTokens((prev) => ({ ...prev, [p.userId]: res }));
+                              },
+                              `Single-use password reset token generated for ${p.email}.`
+                            )
+                          }
+                        >
+                          <KeyRound size={14} /> Issue Reset Token
+                        </button>
+                        <button
+                          type="button"
+                          className={`dl-btn dl-btn-sm ${p.active ? 'dl-btn-danger' : 'dl-btn-success'}`}
+                          disabled={busyId === `st_${p.partnerId}`}
+                          onClick={() =>
+                            runAction(
+                              `st_${p.partnerId}`,
+                              () =>
+                                partnerService.adminUpdatePartnerStatus(p.partnerId, {
+                                  active: !p.active,
+                                  reason: !p.active ? 'Reactivated by Admin' : 'Suspended by Admin',
+                                }),
+                              `Partner ${p.partnerCode} ${p.active ? 'suspended' : 'activated'}.`
+                            )
+                          }
+                        >
+                          {p.active ? <UserX size={14} /> : <UserCheck size={14} />}
+                          {p.active ? 'Suspend Account' : 'Activate Account'}
+                        </button>
+                      </div>
+                      {issued?.resetToken && (
+                        <div className="dl-alert dl-alert-info" style={{ fontSize: '0.78rem', padding: '8px 10px' }}>
+                          <div style={{ fontWeight: 700, marginBottom: 4 }}>Reset Token (expires {formatDateTime(issued.expiresAt)}):</div>
+                          <code data-testid={`reset-token-${p.userId}`} style={{ wordBreak: 'break-all', userSelect: 'all' }}>
+                            {issued.resetToken}
+                          </code>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--dl-text-muted)' }}>
-                  {p.partnerCode} • {p.role} • {p.email} • ★ {p.rating} ({p.totalCompletedDeliveries} deliveries)
+              );
+            })}
+          </div>
+          <PaginationBar
+            page={partnersPage.page || 0}
+            totalPages={partnersPage.totalPages || 0}
+            totalElements={partnersPage.totalElements || 0}
+            onPageChange={(nextPage) =>
+              partnerService.adminSearchPartners(partnerQuery, nextPage, 12).then(setPartnersPage)
+            }
+          />
+        </div>
+      )}
+
+      {/* TAB 6: FLEET SHIFTS ROSTER */}
+      {tab === 'shifts' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form
+            className="dl-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              runAction(
+                'admin_shift',
+                async () => {
+                  await partnerService.adminCreateShift({
+                    partnerId: Number(shiftForm.partnerId),
+                    shiftTitle: shiftForm.shiftTitle.trim(),
+                    scheduledStart: `${shiftForm.scheduledStart}:00`,
+                    scheduledEnd: `${shiftForm.scheduledEnd}:00`,
+                    notes: shiftForm.notes.trim(),
+                  });
+                  setShiftForm(defaultAdminShift());
+                },
+                'Shift assigned to partner.'
+              );
+            }}
+          >
+            <h3 className="dl-card-title" style={{ marginBottom: 10 }}>Assign Partner Shift</h3>
+            <div className="dl-grid-2" style={{ gap: 10 }}>
+              <select
+                className="dl-select"
+                value={shiftForm.partnerId}
+                onChange={(e) => setShiftForm((p) => ({ ...p, partnerId: e.target.value }))}
+                required
+              >
+                <option value="">Select partner...</option>
+                {activeAssignablePartners.map((p) => (
+                  <option key={p.partnerId} value={p.partnerId}>
+                    {p.fullName} ({p.partnerCode})
+                  </option>
+                ))}
+              </select>
+              <input
+                className="dl-input"
+                placeholder="Shift title"
+                value={shiftForm.shiftTitle}
+                onChange={(e) => setShiftForm((p) => ({ ...p, shiftTitle: e.target.value }))}
+                required
+              />
+              <input
+                type="datetime-local"
+                className="dl-input"
+                value={shiftForm.scheduledStart}
+                onChange={(e) => setShiftForm((p) => ({ ...p, scheduledStart: e.target.value }))}
+                required
+              />
+              <input
+                type="datetime-local"
+                className="dl-input"
+                value={shiftForm.scheduledEnd}
+                onChange={(e) => setShiftForm((p) => ({ ...p, scheduledEnd: e.target.value }))}
+                required
+              />
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <button type="submit" className="dl-btn dl-btn-primary dl-btn-sm" disabled={busyId === 'admin_shift'}>
+                Schedule Shift
+              </button>
+            </div>
+          </form>
+
+          <div className="dl-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {(shiftsPage.content || []).map((s) => (
+              <div key={s.id} style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <div>
+                  <strong>{s.shiftTitle}</strong> — {s.partnerName} ({s.partnerCode})
+                  <div style={{ fontSize: '0.8rem', color: 'var(--dl-text-muted)' }}>
+                    {formatDateTime(s.scheduledStart)} → {formatDateTime(s.scheduledEnd)}
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.84rem', marginTop: 6 }}>
-                  {p.city} ({p.deliveryZone}) • {p.vehicleType} ({p.vehicleNumber})
-                </div>
-                {p.role !== 'ADMIN' && (
-                  <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <span className={`dl-badge ${getStatusBadgeClass(s.status)}`}>{s.status}</span>
+                  {s.status === 'SCHEDULED' && (
                     <button
                       type="button"
-                      className="dl-btn dl-btn-outline dl-btn-sm"
-                      disabled={busyId === `rt_${p.userId}`}
+                      className="dl-btn dl-btn-danger dl-btn-sm"
+                      disabled={busyId === `cs_${s.id}`}
                       onClick={() =>
                         runAction(
-                          `rt_${p.userId}`,
-                          async () => {
-                            const res = await partnerService.adminIssueResetToken(p.userId);
-                            setResetTokens((prev) => ({ ...prev, [p.userId]: res }));
-                          },
-                          `Single-use password reset token generated for ${p.email}.`
+                          `cs_${s.id}`,
+                          () => partnerService.adminCancelShift(s.id),
+                          `Shift "${s.shiftTitle}" cancelled.`
                         )
                       }
                     >
-                      <KeyRound size={14} /> Issue Reset Token
+                      Cancel
                     </button>
-                    {issued?.resetToken && (
-                      <div className="dl-alert dl-alert-info" style={{ fontSize: '0.78rem', padding: '8px 10px' }}>
-                        <div style={{ fontWeight: 700, marginBottom: 4 }}>Reset Token (expires {formatDateTime(issued.expiresAt)}):</div>
-                        <code data-testid={`reset-token-${p.userId}`} style={{ wordBreak: 'break-all', userSelect: 'all' }}>
-                          {issued.resetToken}
-                        </code>
-                      </div>
-                    )}
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            );
-          })}
+            ))}
+            <PaginationBar
+              page={shiftsPage.page || 0}
+              totalPages={shiftsPage.totalPages || 0}
+              totalElements={shiftsPage.totalElements || 0}
+              onPageChange={(nextPage) => partnerService.adminGetShifts(nextPage, 12).then(setShiftsPage)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 7: ANALYTICS & AUDIT TRAIL */}
+      {tab === 'audit' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {analytics && (
+            <div className="dl-card">
+              <div className="dl-card-header" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <h3 className="dl-card-title" style={{ margin: 0 }}>Fleet Analytics ({analytics.period})</h3>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {['DAILY', 'WEEKLY', 'MONTHLY'].map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      className={`dl-btn dl-btn-sm ${analyticsPeriod === p ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+                      onClick={() => setAnalyticsPeriod(p)}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="dl-btn dl-btn-secondary dl-btn-sm"
+                    onClick={async () => {
+                      const blob = await partnerService.adminExportOperationsCsv(analyticsPeriod);
+                      downloadBlobFile(blob, `deliverylog-operations-${analyticsPeriod.toLowerCase()}.csv`);
+                    }}
+                  >
+                    <Download size={14} /> Export Operations CSV
+                  </button>
+                </div>
+              </div>
+              <div className="dl-grid-stats">
+                <div style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)' }}>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Delivered Orders</div>
+                  <strong>{analytics.deliveredCount}</strong>
+                </div>
+                <div style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)' }}>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Completion / On-Time</div>
+                  <strong>{analytics.completionRatePct}% / {analytics.onTimeRatePct}%</strong>
+                </div>
+                <div style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)' }}>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Fleet Earnings</div>
+                  <strong>{formatCurrency(analytics.totalEarnings)}</strong>
+                </div>
+                <div style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)' }}>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>Cancellation Rate</div>
+                  <strong>{analytics.cancellationRatePct}% ({analytics.cancelledOrRejectedCount})</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="dl-card">
+            <h3 className="dl-card-title" style={{ marginBottom: 10 }}>Admin Audit Trail</h3>
+            {(auditPage.content || []).length === 0 ? (
+              <div style={{ fontSize: '0.86rem', color: 'var(--dl-text-muted)' }}>No administrative audit records yet.</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {auditPage.content.map((a) => (
+                  <div key={a.id} style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)', fontSize: '0.84rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <strong>{a.actionType}</strong>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--dl-text-muted)' }}>{formatDateTime(a.createdAt)}</span>
+                    </div>
+                    <div style={{ marginTop: 4 }}>{a.summary}</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--dl-text-muted)', marginTop: 2 }}>
+                      By {a.actorEmail} · Target: {a.targetEntity}#{a.targetId} {a.requestId ? `· Req: ${a.requestId}` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <PaginationBar
+              page={auditPage.page || 0}
+              totalPages={auditPage.totalPages || 0}
+              totalElements={auditPage.totalElements || 0}
+              onPageChange={(nextPage) => partnerService.adminGetAuditLogs(nextPage, 12).then(setAuditPage)}
+            />
+          </div>
         </div>
       )}
     </AppLayout>

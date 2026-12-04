@@ -1,8 +1,8 @@
-# DeliveryLog — Delivery Partner Operations, Earnings & Complaint Platform
+# DeliveryLog V2 — Advanced Delivery Partner & Operations Platform
 
-DeliveryLog is a full-stack multi-platform delivery partner management, live order tracking, earnings/wallet ledger, shift scheduling, and 4-stage complaint resolution platform built with **React 18 + Vite 6**, **Spring Boot 3.5.12 (Java 21)**, **Flyway (`V1`–`V5`)**, **Docker**, and **TiDB Cloud Starter**.
+DeliveryLog V2 is a full-stack multi-platform delivery partner management, real-time SSE order dispatch, attendance & adherence tracking, analytics/CSV reporting, and 4-stage complaint resolution platform built with **React 18 + Vite 6**, **Spring Boot 3.5.12 (Java 21)**, **Flyway (`V1`–`V6`)**, **Docker**, and **TiDB Cloud Starter**.
 
-## Live Production URLs
+## Live Production URLs (Baseline V1 `e56e229`)
 
 - **Frontend (GitHub Pages):** https://kirthik9224.github.io/Deliverylogs-partner/
 - **Backend API (Render):** https://deliverylog-backend.onrender.com/api
@@ -10,15 +10,13 @@ DeliveryLog is a full-stack multi-platform delivery partner management, live ord
 
 ---
 
-## Core Architecture & Features
+## Core V2 Capabilities
 
-- **Partner Onboarding & Auth Hardening (`V5`):** Strong-password enforcement (8+ chars, upper/lower/digit), JWT Bearer tokens with unique `jti` identifiers, SHA-256 hashed refresh-token rotation & revocation (`POST /api/auth/logout`), single-use 15-minute password reset tokens (`POST /api/auth/reset-password`), and IP-based sliding-window auth rate limiting.
-- **Role-Based Access Control (`PARTNER` & `ADMIN`):** Partner routes scoped strictly to the authenticated partner; Staff Operations Admin Console (`/admin` -> `/api/admin/**`) guarded by `@PreAuthorize("hasRole('ADMIN')")` for complaint analysis/escalation, penalty waivers, support ticket lifecycle transitions, and partner password-reset token issuance.
-- **Order Lifecycle State Machine & Live Tracking:** Enforced `ASSIGNED -> ACCEPTED -> NAVIGATING_TO_PICKUP -> ARRIVED_AT_PICKUP -> PICKUP_CONFIRMED -> IN_TRANSIT -> ARRIVED_AT_DROPOFF -> DELIVERED` (or `REJECTED` / `CANCELLED`), batch query loading (eliminating N+1 queries), completion proof storage, and Demo/Device GPS route tracking via OpenStreetMap / Leaflet.
-- **Financial Integrity, Earnings & Wallet:** Pessimistic row-level database locking (`PESSIMISTIC_WRITE`) on wallet debits/credits, paginated searchable transaction ledger (`/api/wallet/transactions?q=&from=&to=`), CSV earnings statement export (`/api/earnings/export`) with spreadsheet formula neutralization, and issue-aware salary simulation.
-- **Shift Scheduling & Support Help Desk:** Overlap-protected shift scheduling (`409 Conflict` detection) with cancellation (`PATCH /api/shifts/{id}/cancel`), 53 standardized complaint problems across 10 categories, and structured support ticket resolution lifecycle.
-- **Durable Partner Profile Photos (`V4`):** Magic-byte validated PNG/JPEG photo uploads (up to 2 MB) stored in TiDB/MySQL `MEDIUMBLOB` (`partner_profile_photos`) alongside 10-digit Indian mobile validation (`^[6-9]\d{9}$`).
-- **Observability & OpenAPI:** `X-Request-Id` MDC correlation filter, strict `CSP` / `X-Frame-Options: DENY` / `Referrer-Policy` headers, and interactive OpenAPI docs at `/swagger-ui.html` (`/v3/api-docs`).
+- **Admin Operations Console (`/admin`, `ROLE_ADMIN`):** 7-tab command center (**Overview**, **Orders & Dispatch** with `PESSIMISTIC_WRITE` atomic assignment, **Complaints** 4-stage escalation, **Support Tickets**, **Partners** search + account suspend/activate + single-use reset tokens, **Fleet Shifts** roster scheduler/canceller, and **Fleet Analytics + Audit Trail**).
+- **Real-Time Operations & Idempotent Reminders:** Short-lived single-use SSE stream tickets (`POST /api/events/ticket` -> `GET /api/events/stream?ticket=...`) with automatic 30s fallback sync plus scheduled 30-minute upcoming shift reminder runner (`@Scheduled`).
+- **Partner Operations & Mobile Resilience:** Daily attendance check-in/check-out & 30-day adherence grading (`partner_attendance`), unified operational timeline (`/activity`), global offline/retry connectivity banner (`AppLayout`), and magic-byte PNG/JPEG validation enforced on both profile avatars and delivery completion proofs.
+- **Multi-Period Analytics & CSV Reports:** `DAILY` / `WEEKLY` / `MONTHLY` performance metrics (`completionRatePct`, `onTimeRatePct`, `cancellationRatePct`, `averageDeliveryMinutes`, platform breakdown) and formula-safe CSV exports across Earnings, Order History, Wallet Ledger, and Admin Operations.
+- **Security & Token Hardening (`V5` + `V6`):** Strong-password validation, `jti` JWTs, SHA-256 hashed refresh-token rotation/revocation, 15-min single-use reset tokens, IP sliding-window auth rate limiting, `X-Request-Id` MDC correlation, and immutable `admin_audit_logs`.
 
 ---
 
@@ -28,14 +26,14 @@ DeliveryLog is a full-stack multi-platform delivery partner management, live ord
 |---|---|
 | Frontend | React 18, Vite 6, React Router 6, Lucide Icons, Leaflet, Vitest + Testing Library |
 | Backend | Java 21, Spring Boot 3.5.12, Maven Wrapper (`./mvnw`), Spring Security + JJWT, Spring Data JPA, Springdoc OpenAPI |
-| Database | TiDB Cloud Starter (Prod), MySQL 8 (Dev), H2 MySQL-mode (Local/Test), Flyway `V1`–`V5` (23 tables) |
+| Database | TiDB Cloud Starter (Prod), MySQL 8 (Dev), H2 MySQL-mode (Local/Test), Flyway `V1`–`V6` (26 tables) |
 | Deployment | Docker multi-stage build (Render), GitHub Pages, GitHub Actions CI/CD |
 
 ---
 
 ## Local Quickstart
 
-### 1. Backend (H2 In-Memory Profile — Zero External DB Required)
+### 1. Backend (H2 In-Memory Profile)
 
 ```powershell
 cd backend
@@ -62,17 +60,3 @@ Frontend runs at `http://localhost:5173`.
 |---|---|---|---|
 | Partner | `arjun.sharma@deliverylog.demo` | `9876543210` | `Demo@123` |
 | Admin | `admin@deliverylog.demo` | `9876500001` | `Admin@123` |
-
----
-
-## Project Structure & Docs
-
-- `backend/` — Spring Boot 3 REST API, Flyway migrations (`V1`–`V5`), Dockerfile, and JUnit 5 integration/unit suite.
-- `frontend/` — React 18 SPA across 18 routed pages (including `/admin`), shared pagination/layout components, and Vitest suite.
-- `docs/`
-  - [API Documentation](docs/API_DOCUMENTATION.md)
-  - [Database Design & ER Diagram](docs/DATABASE_ER_DIAGRAM.md)
-  - [Security Architecture](docs/SECURITY_ARCHITECTURE.md)
-  - [Testing Guide](docs/TESTING_GUIDE.md)
-  - [Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
-  - [Release Notes](docs/RELEASE_NOTES.md)

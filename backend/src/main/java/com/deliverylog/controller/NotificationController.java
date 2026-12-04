@@ -21,9 +21,12 @@ public class NotificationController {
     @GetMapping
     public ResponseEntity<SupportDtos.PagedNotificationsResponse> getNotifications(
             @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "ALL") String category,
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(notificationService.getNotifications(principal.getUserId(), page, size));
+        return ResponseEntity.ok(notificationService.getFilteredNotifications(
+                principal.getUserId(), category, unreadOnly, page, size));
     }
 
     @PatchMapping("/{id}/read")
