@@ -101,6 +101,16 @@ export function getNextOrderAction(status) {
   }
 }
 
+export function canCancelOrder(status) {
+  return [
+    'ACCEPTED',
+    'NAVIGATING_TO_PICKUP',
+    'ARRIVED_AT_PICKUP',
+    'PICKUP_CONFIRMED',
+    'IN_TRANSIT',
+  ].includes(status);
+}
+
 export function downloadBlobFile(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

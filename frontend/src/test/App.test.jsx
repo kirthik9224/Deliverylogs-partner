@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import ProtectedRoute from '../routes/ProtectedRoute';
@@ -10,10 +10,11 @@ import ProfilePage from '../pages/Profile/ProfilePage';
 import ComplaintsPage from '../pages/Complaints/ComplaintsPage';
 import AdminPage from '../pages/Admin/AdminPage';
 import ShiftsPage from '../pages/Shifts/ShiftsPage';
+import OrderTrackingPage from '../pages/OrderTracking/OrderTrackingPage';
 import AppLayout from '../layouts/AppLayout';
 import { partnerService } from '../services/partnerService';
 import { orderService } from '../services/orderService';
-import { getNextOrderAction, formatCurrency } from '../utils/formatters';
+import { canCancelOrder, getNextOrderAction, formatCurrency } from '../utils/formatters';
 import {
   validatePasswordStrength,
   validatePhoneNumber,
@@ -90,6 +91,10 @@ describe('DeliveryLog Frontend', () => {
     expect(getNextOrderAction('IN_TRANSIT')?.targetStatus).toBe('ARRIVED_AT_DROPOFF');
     expect(getNextOrderAction('ARRIVED_AT_DROPOFF')?.targetStatus).toBe('DELIVERED');
     expect(getNextOrderAction('DELIVERED')).toBeNull();
+    expect(canCancelOrder('ACCEPTED')).toBe(true);
+    expect(canCancelOrder('IN_TRANSIT')).toBe(true);
+    expect(canCancelOrder('ARRIVED_AT_DROPOFF')).toBe(false);
+    expect(canCancelOrder('DELIVERED')).toBe(false);
     expect(formatCurrency(125)).toBe('₹125');
   });
 
@@ -273,6 +278,49 @@ describe('DeliveryLog Frontend', () => {
       totalElements: 1,
     });
     vi.spyOn(partnerService, 'adminGetShifts').mockResolvedValue({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+    vi.spyOn(partnerService, 'adminGetAttendance').mockResolvedValue({
+      content: [
+        {
+          id: 5,
+          partnerId: 7,
+          partnerCode: 'DL-IND-1042',
+          partnerName: 'Arjun Sharma',
+          attendanceDate: '2026-12-04',
+          checkInAt: new Date().toISOString(),
+          checkOutAt: null,
+          adherenceStatus: 'ON_TIME',
+          workedMinutes: 0,
+        },
+      ],
+      page: 0,
+      totalPages: 1,
+      totalElements: 1,
+    });
+    vi.spyOn(partnerService, 'adminGetPayouts').mockResolvedValue({
+      content: [
+        {
+          id: 12,
+          partnerId: 7,
+          partnerCode: 'DL-IND-1042',
+          partnerName: 'Arjun Sharma',
+          payoutReference: 'PAY-2026-W48',
+          periodStart: '2026-11-28',
+          periodEnd: '2026-12-04',
+          totalAmount: 355,
+          payoutStatus: 'PROCESSING',
+          paymentMethod: 'UPI / Bank Transfer',
+          paidAt: null,
+        },
+      ],
+      page: 0,
+      totalPages: 1,
+      totalElements: 1,
+    });
+    const settleSpy = vi.spyOn(partnerService, 'adminSettlePayout').mockResolvedValue({
+      id: 12,
+      payoutReference: 'PAY-2026-W48',
+      payoutStatus: 'PAID',
+    });
     vi.spyOn(partnerService, 'adminGetAnalytics').mockResolvedValue({
       period: 'WEEKLY',
       deliveredCount: 3,
@@ -307,6 +355,15 @@ describe('DeliveryLog Frontend', () => {
     expect(resetSpy).toHaveBeenCalledWith(7);
     expect(await screen.findByTestId('reset-token-7')).toHaveTextContent('reset-tok-xyz-123');
     expect(screen.getByRole('button', { name: /suspend account/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /attendance \(1\)/i }));
+    expect(await screen.findByText(/fleet daily attendance/i)).toBeInTheDocument();
+    expect(screen.getByText(/DL-IND-1042/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /payouts \(1\)/i }));
+    const markPaidBtn = await screen.findByRole('button', { name: /mark paid/i });
+    fireEvent.click(markPaidBtn);
+    await waitFor(() => expect(settleSpy).toHaveBeenCalledWith(12));
   });
 
   it('supports Attendance Check-In on ShiftsPage', async () => {
@@ -328,7 +385,7 @@ describe('DeliveryLog Frontend', () => {
       adherenceStatus: 'ON_TIME',
       workedMinutes: 0,
     });
-    vi.spyOn(partnerService, 'getProfile').mockResolvedValue({ partnerId: 1, role: 'PARTNER' });
+    const profileSpy = vi.spyOn(partnerService, 'getProfile').mockResolvedValue({ partnerId: 1, role: 'PARTNER' });
 
     render(
       <AuthProvider>
@@ -340,7 +397,67 @@ describe('DeliveryLog Frontend', () => {
 
     const checkInBtn = await screen.findByRole('button', { name: /check in today/i });
     fireEvent.click(checkInBtn);
+    expect(await screen.findByText(/attendance checked in \(ON_TIME\)/i)).toBeInTheDocument();
+    await waitFor(() => expect(profileSpy).toHaveBeenCalled());
     expect(checkInSpy).toHaveBeenCalled();
+  });
+
+  it('allows cancelling an active pre-dropoff order via OrderTrackingPage modal', async () => {
+    localStorage.setItem(
+      'deliverylog_auth',
+      JSON.stringify({
+        accessToken: 'fake-token',
+        user: { partnerId: 1, fullName: 'Arjun', role: 'PARTNER', partnerCode: 'DL-IND-1042' },
+      })
+    );
+    const activeOrder = {
+      id: 22,
+      orderCode: 'DL-ZMT-22',
+      platform: 'ZOMATO',
+      status: 'ACCEPTED',
+      pickupName: 'MTR 1924',
+      customerName: 'Asha',
+      customerPhone: '9876543210',
+      itemCount: 1,
+      orderItemsSummary: 'Masala Dosa',
+      orderValue: 220,
+      estimatedEarnings: 55,
+      proofRequired: true,
+    };
+    vi.spyOn(partnerService, 'getNotifications').mockResolvedValue({ unreadCount: 0 });
+    vi.spyOn(orderService, 'getActiveOrders').mockResolvedValueOnce([activeOrder]).mockResolvedValueOnce([]);
+    vi.spyOn(orderService, 'getTracking').mockResolvedValue({
+      order: activeOrder,
+      trackingMode: 'DEMO',
+      routeHistory: [],
+    });
+    const updateStatusSpy = vi.spyOn(orderService, 'updateStatus').mockResolvedValue({
+      order: { ...activeOrder, status: 'CANCELLED' },
+    });
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/tracking/22']}>
+          <Routes>
+            <Route path="/tracking/:orderId" element={<OrderTrackingPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    );
+
+    const cancelBtn = await screen.findByRole('button', { name: /cancel active order/i });
+    fireEvent.click(cancelBtn);
+    fireEvent.change(screen.getByLabelText(/cancellation reason/i), {
+      target: { value: 'Customer requested cancellation before pickup' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /confirm order cancellation/i }));
+
+    await waitFor(() =>
+      expect(updateStatusSpy).toHaveBeenCalledWith(22, {
+        targetStatus: 'CANCELLED',
+        note: 'Customer requested cancellation before pickup',
+      })
+    );
   });
 
   it('displays Offline Banner in AppLayout when network disconnects', async () => {

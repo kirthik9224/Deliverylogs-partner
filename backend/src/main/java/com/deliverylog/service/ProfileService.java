@@ -128,11 +128,13 @@ public class ProfileService {
     }
 
     @Transactional(readOnly = true)
-    public PartnerProfilePhoto getProfilePhotoForPartner(DeliveryPartner authenticatedPartner, Long partnerId) {
-        if (!authenticatedPartner.getId().equals(partnerId)) {
+    public PartnerProfilePhoto getProfilePhotoForPartner(
+            DeliveryPartner authenticatedPartner, boolean isAdmin, Long partnerId) {
+        if (!isAdmin && !authenticatedPartner.getId().equals(partnerId)) {
             throw new AccessDeniedException("Unauthorized access to another partner's profile photo");
         }
-        return getProfilePhoto(authenticatedPartner);
+        return photoRepository.findByPartnerId(partnerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Profile photo not found"));
     }
 
     @Transactional

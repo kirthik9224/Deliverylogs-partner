@@ -6,14 +6,18 @@ import com.deliverylog.entity.DeliveryPartner;
 import com.deliverylog.entity.Order;
 import com.deliverylog.entity.OrderAssignment;
 import com.deliverylog.entity.OrderStatusHistory;
+import com.deliverylog.entity.PartnerAttendance;
+import com.deliverylog.entity.Payout;
 import com.deliverylog.entity.RefreshToken;
 import com.deliverylog.entity.Shift;
 import com.deliverylog.entity.User;
+import com.deliverylog.entity.enums.AdherenceStatus;
 import com.deliverylog.entity.enums.AssignmentStatus;
 import com.deliverylog.entity.enums.AvailabilityStatus;
 import com.deliverylog.entity.enums.ComplaintStage;
 import com.deliverylog.entity.enums.NotificationCategory;
 import com.deliverylog.entity.enums.OrderStatus;
+import com.deliverylog.entity.enums.PayoutStatus;
 import com.deliverylog.entity.enums.ShiftStatus;
 import com.deliverylog.entity.enums.TicketStatus;
 import com.deliverylog.exception.ApiException;
@@ -24,6 +28,8 @@ import com.deliverylog.repository.EarningRepository;
 import com.deliverylog.repository.OrderAssignmentRepository;
 import com.deliverylog.repository.OrderRepository;
 import com.deliverylog.repository.OrderStatusHistoryRepository;
+import com.deliverylog.repository.PartnerAttendanceRepository;
+import com.deliverylog.repository.PayoutRepository;
 import com.deliverylog.repository.RefreshTokenRepository;
 import com.deliverylog.repository.ShiftRepository;
 import com.deliverylog.repository.SupportTicketRepository;
@@ -54,6 +60,8 @@ public class AdminOperationsService {
     private final ComplaintRepository complaintRepository;
     private final SupportTicketRepository supportTicketRepository;
     private final ShiftRepository shiftRepository;
+    private final PartnerAttendanceRepository attendanceRepository;
+    private final PayoutRepository payoutRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final ShiftService shiftService;
     private final NotificationService notificationService;
@@ -70,6 +78,8 @@ public class AdminOperationsService {
             ComplaintRepository complaintRepository,
             SupportTicketRepository supportTicketRepository,
             ShiftRepository shiftRepository,
+            PartnerAttendanceRepository attendanceRepository,
+            PayoutRepository payoutRepository,
             RefreshTokenRepository refreshTokenRepository,
             ShiftService shiftService,
             NotificationService notificationService,
@@ -84,6 +94,8 @@ public class AdminOperationsService {
         this.complaintRepository = complaintRepository;
         this.supportTicketRepository = supportTicketRepository;
         this.shiftRepository = shiftRepository;
+        this.attendanceRepository = attendanceRepository;
+        this.payoutRepository = payoutRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.shiftService = shiftService;
         this.notificationService = notificationService;
@@ -107,10 +119,8 @@ public class AdminOperationsService {
 
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
         LocalDateTime now = LocalDateTime.now();
-        BigDecimal todaysFleetEarnings = earningRepository.findAll().stream()
-                .filter(e -> e.getEarnedAt() != null && !e.getEarnedAt().isBefore(todayStart) && !e.getEarnedAt().isAfter(now))
-                .map(e -> e.getTotalAmount() != null ? e.getTotalAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal rawFleetEarnings = earningRepository.sumTotalBetween(todayStart, now);
+        BigDecimal todaysFleetEarnings = rawFleetEarnings != null ? rawFleetEarnings : BigDecimal.ZERO;
 
         return new V2Dtos.AdminOverviewResponse(
                 totalPartners, online, onDelivery, offline, pendingAssignments,
@@ -128,8 +138,7 @@ public class AdminOperationsService {
             }
         }
         String qPattern = (query != null && !query.isBlank()) ? "%" + query.trim().toLowerCase() + "%" : null;
-        Page<Order> result = orderRepository.searchAllOrders(
-                status, qPattern, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
+        Page<Order> result = orderRepository.searchAllOrders(status, qPattern, clampPage(page, size));
         List<V2Dtos.AdminOrderSummary> items = result.getContent().stream().map(this::toOrderSummary).toList();
         return new V2Dtos.PagedAdminOrdersResponse(
                 items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -248,8 +257,7 @@ public class AdminOperationsService {
     @Transactional(readOnly = true)
     public V2Dtos.PagedAdminPartnersResponse getPartners(String query, int page, int size) {
         String qPattern = (query != null && !query.isBlank()) ? "%" + query.trim().toLowerCase() + "%" : null;
-        Page<DeliveryPartner> result = partnerRepository.searchPartners(
-                qPattern, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
+        Page<DeliveryPartner> result = partnerRepository.searchPartners(qPattern, clampPage(page, size));
         List<V2Dtos.AdminPartnerSummary> items = result.getContent().stream().map(this::toPartnerSummary).toList();
         return new V2Dtos.PagedAdminPartnersResponse(
                 items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -292,8 +300,7 @@ public class AdminOperationsService {
 
     @Transactional(readOnly = true)
     public V2Dtos.PagedAdminShiftsResponse getShifts(int page, int size) {
-        Page<Shift> result = shiftRepository.findAllByOrderByScheduledStartDesc(
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
+        Page<Shift> result = shiftRepository.findAllByOrderByScheduledStartDesc(clampPage(page, size));
         List<V2Dtos.AdminShiftSummary> items = result.getContent().stream()
                 .map(s -> new V2Dtos.AdminShiftSummary(
                         s.getId(),
@@ -348,6 +355,136 @@ public class AdminOperationsService {
                 actor, "CANCEL_SHIFT", "Shift", shiftId,
                 "Cancelled scheduled shift \"" + cancelled.shiftTitle() + "\" for " + shift.getPartner().getPartnerCode() + ".");
         return cancelled;
+    }
+
+    @Transactional(readOnly = true)
+    public V2Dtos.PagedAdminAttendanceResponse getAttendance(
+            String adherenceFilter, String query, int page, int size) {
+        AdherenceStatus adherence = null;
+        if (adherenceFilter != null && !adherenceFilter.isBlank() && !"ALL".equalsIgnoreCase(adherenceFilter)) {
+            try {
+                adherence = AdherenceStatus.valueOf(adherenceFilter.trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported adherence filter: " + adherenceFilter);
+            }
+        }
+        String qPattern = (query != null && !query.isBlank()) ? "%" + query.trim().toLowerCase() + "%" : null;
+        Page<PartnerAttendance> result = attendanceRepository.searchAdminAttendance(
+                adherence, qPattern, clampPage(page, size));
+        List<V2Dtos.AdminAttendanceItem> items = result.getContent().stream()
+                .map(a -> new V2Dtos.AdminAttendanceItem(
+                        a.getId(),
+                        a.getPartner().getId(),
+                        a.getPartner().getPartnerCode(),
+                        a.getPartner().getUser().getFullName(),
+                        a.getShift() != null ? a.getShift().getId() : null,
+                        a.getShift() != null ? a.getShift().getShiftTitle() : null,
+                        a.getAttendanceDate(),
+                        a.getCheckInAt(),
+                        a.getCheckOutAt(),
+                        a.getAdherenceStatus(),
+                        a.getWorkedMinutes(),
+                        a.getNotes()))
+                .toList();
+        return new V2Dtos.PagedAdminAttendanceResponse(
+                items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public V2Dtos.PagedAdminPayoutsResponse getPayouts(String statusFilter, int page, int size) {
+        PageRequest pageable = clampPage(page, size);
+        Page<Payout> result;
+        if (statusFilter != null && !statusFilter.isBlank() && !"ALL".equalsIgnoreCase(statusFilter)) {
+            try {
+                PayoutStatus status = PayoutStatus.valueOf(statusFilter.trim().toUpperCase());
+                result = payoutRepository.findByPayoutStatusOrderByPeriodEndDescIdDesc(status, pageable);
+            } catch (IllegalArgumentException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported payout status filter: " + statusFilter);
+            }
+        } else {
+            result = payoutRepository.findAllByOrderByPeriodEndDescIdDesc(pageable);
+        }
+        List<V2Dtos.AdminPayoutSummary> items = result.getContent().stream().map(this::toPayoutSummary).toList();
+        return new V2Dtos.PagedAdminPayoutsResponse(
+                items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional
+    public V2Dtos.AdminPayoutSummary createPayout(User actor, V2Dtos.AdminCreatePayoutRequest request) {
+        if (request.periodEnd().isBefore(request.periodStart())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Payout period end must be on or after period start");
+        }
+        DeliveryPartner partner = partnerRepository.findById(request.partnerId())
+                .orElseThrow(() -> new ResourceNotFoundException("Partner not found"));
+
+        Payout payout = new Payout();
+        payout.setPartner(partner);
+        payout.setPayoutReference("PAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        payout.setPeriodStart(request.periodStart());
+        payout.setPeriodEnd(request.periodEnd());
+        payout.setTotalAmount(request.totalAmount());
+        payout.setPayoutStatus(PayoutStatus.PROCESSING);
+        payout.setPaymentMethod(request.paymentMethod() != null && !request.paymentMethod().isBlank()
+                ? request.paymentMethod().trim() : "UPI / Bank Transfer");
+        payout = payoutRepository.save(payout);
+
+        activityLogService.recordAdminAudit(
+                actor, "CREATE_PAYOUT", "Payout", payout.getId(),
+                "Created payout batch " + payout.getPayoutReference() + " (₹" + payout.getTotalAmount() + ") for " + partner.getPartnerCode() + ".");
+        return toPayoutSummary(payout);
+    }
+
+    @Transactional
+    public V2Dtos.AdminPayoutSummary settlePayout(User actor, Long payoutId) {
+        Payout payout = payoutRepository.findById(payoutId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payout batch not found"));
+        if (payout.getPayoutStatus() == PayoutStatus.PAID) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Payout batch " + payout.getPayoutReference() + " is already PAID");
+        }
+
+        payout.setPayoutStatus(PayoutStatus.PAID);
+        payout.setPaidAt(LocalDateTime.now());
+        payout = payoutRepository.save(payout);
+
+        DeliveryPartner partner = payout.getPartner();
+        notificationService.createNotification(
+                partner.getUser(),
+                null,
+                NotificationCategory.PAYMENT,
+                "Weekly Payout Processed: " + payout.getPayoutReference(),
+                "Payout " + payout.getPayoutReference() + " (₹" + payout.getTotalAmount() + ") settled via " + payout.getPaymentMethod() + ".");
+        activityLogService.recordPartnerActivity(
+                partner, "PAYOUT_SETTLED", payout.getId(),
+                "Payout Settled (" + payout.getPayoutReference() + ")",
+                "Settled ₹" + payout.getTotalAmount() + " via " + payout.getPaymentMethod() + ".");
+        activityLogService.recordAdminAudit(
+                actor, "SETTLE_PAYOUT", "Payout", payout.getId(),
+                "Settled payout batch " + payout.getPayoutReference() + " (₹" + payout.getTotalAmount() + ") for " + partner.getPartnerCode() + ".");
+        realtimeEventService.publishToUser(
+                partner.getUser().getId(),
+                "PAYOUT_SETTLED",
+                Map.of("payoutId", payout.getId(), "payoutReference", payout.getPayoutReference(), "amount", payout.getTotalAmount()));
+
+        return toPayoutSummary(payout);
+    }
+
+    private PageRequest clampPage(int page, int size) {
+        return PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50));
+    }
+
+    private V2Dtos.AdminPayoutSummary toPayoutSummary(Payout p) {
+        return new V2Dtos.AdminPayoutSummary(
+                p.getId(),
+                p.getPartner().getId(),
+                p.getPartner().getPartnerCode(),
+                p.getPartner().getUser().getFullName(),
+                p.getPayoutReference(),
+                p.getPeriodStart(),
+                p.getPeriodEnd(),
+                p.getTotalAmount(),
+                p.getPayoutStatus(),
+                p.getPaymentMethod(),
+                p.getPaidAt());
     }
 
     private V2Dtos.AdminOrderSummary toOrderSummary(Order o) {

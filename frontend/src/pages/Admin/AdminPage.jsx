@@ -6,7 +6,9 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Download,
+  IndianRupee,
   KeyRound,
   Plus,
   Search,
@@ -36,6 +38,18 @@ function defaultAdminShift() {
   const end = new Date(start.getTime() + 4 * 3600 * 1000);
   const toLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   return { partnerId: '', shiftTitle: 'Operations Peak Slot', scheduledStart: toLocal(start), scheduledEnd: toLocal(end), notes: '' };
+}
+
+function defaultPayoutForm() {
+  const today = new Date();
+  const weekAgo = new Date(today.getTime() - 6 * 86400000);
+  return {
+    partnerId: '',
+    periodStart: weekAgo.toISOString().slice(0, 10),
+    periodEnd: today.toISOString().slice(0, 10),
+    totalAmount: 500,
+    paymentMethod: 'UPI / Bank Transfer',
+  };
 }
 
 export default function AdminPage() {
@@ -73,6 +87,14 @@ export default function AdminPage() {
   const [shiftsPage, setShiftsPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [shiftForm, setShiftForm] = useState(() => defaultAdminShift());
 
+  const [attendancePage, setAttendancePage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [attendanceAdherence, setAttendanceAdherence] = useState('ALL');
+  const [attendanceQuery, setAttendanceQuery] = useState('');
+
+  const [payoutsPage, setPayoutsPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
+  const [payoutStatusFilter, setPayoutStatusFilter] = useState('ALL');
+  const [payoutForm, setPayoutForm] = useState(() => defaultPayoutForm());
+
   const [analyticsPeriod, setAnalyticsPeriod] = useState('WEEKLY');
   const [analytics, setAnalytics] = useState(null);
   const [auditPage, setAuditPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
@@ -90,7 +112,7 @@ export default function AdminPage() {
     if (!isAdmin) return;
     setError('');
     try {
-      const [ovRes, ordRes, compRes, tickRes, partAllRes, partSearchRes, shiftRes, anaRes, audRes] =
+      const [ovRes, ordRes, compRes, tickRes, partAllRes, partSearchRes, shiftRes, attRes, payRes, anaRes, audRes] =
         await Promise.all([
           partnerService.adminGetOverview(),
           partnerService.adminGetOrders(orderStatus, orderQuery, 0, 10),
@@ -99,6 +121,8 @@ export default function AdminPage() {
           partnerService.adminGetPartners(),
           partnerService.adminSearchPartners(partnerQuery, 0, 12),
           partnerService.adminGetShifts(0, 12),
+          partnerService.adminGetAttendance(attendanceAdherence, attendanceQuery, 0, 12),
+          partnerService.adminGetPayouts(payoutStatusFilter, 0, 12),
           partnerService.adminGetAnalytics(analyticsPeriod),
           partnerService.adminGetAuditLogs(0, 12),
         ]);
@@ -109,6 +133,8 @@ export default function AdminPage() {
       setAllPartners(partAllRes || []);
       setPartnersPage(partSearchRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
       setShiftsPage(shiftRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setAttendancePage(attRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
+      setPayoutsPage(payRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
       setAnalytics(anaRes);
       setAuditPage(audRes || { content: [], page: 0, totalPages: 0, totalElements: 0 });
     } catch (err) {
@@ -116,7 +142,7 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, orderStatus, orderQuery, partnerQuery, analyticsPeriod]);
+  }, [isAdmin, orderStatus, orderQuery, partnerQuery, attendanceAdherence, attendanceQuery, payoutStatusFilter, analyticsPeriod]);
 
   useEffect(() => {
     loadAdminData();
@@ -206,6 +232,20 @@ export default function AdminPage() {
           onClick={() => setTab('shifts')}
         >
           <CalendarClock size={15} /> Shifts ({shiftsPage.totalElements || 0})
+        </button>
+        <button
+          type="button"
+          className={`dl-btn dl-btn-sm ${tab === 'attendance' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+          onClick={() => setTab('attendance')}
+        >
+          <Clock size={15} /> Attendance ({attendancePage.totalElements || 0})
+        </button>
+        <button
+          type="button"
+          className={`dl-btn dl-btn-sm ${tab === 'payouts' ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+          onClick={() => setTab('payouts')}
+        >
+          <IndianRupee size={15} /> Payouts ({payoutsPage.totalElements || 0})
         </button>
         <button
           type="button"
@@ -770,6 +810,208 @@ export default function AdminPage() {
               totalPages={shiftsPage.totalPages || 0}
               totalElements={shiftsPage.totalElements || 0}
               onPageChange={(nextPage) => partnerService.adminGetShifts(nextPage, 12).then(setShiftsPage)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TAB: FLEET ATTENDANCE (ADM-01) */}
+      {tab === 'attendance' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="dl-card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ position: 'relative', flex: '1 1 220px' }}>
+              <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--dl-text-muted)' }} />
+              <input
+                type="search"
+                aria-label="Search attendance by partner"
+                className="dl-input"
+                style={{ paddingLeft: 30 }}
+                placeholder="Search partner name or code..."
+                value={attendanceQuery}
+                onChange={(e) => setAttendanceQuery(e.target.value)}
+              />
+            </div>
+            {['ALL', 'ON_TIME', 'LATE'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`dl-btn dl-btn-sm ${attendanceAdherence === st ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+                onClick={() => setAttendanceAdherence(st)}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          <div className="dl-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h3 className="dl-card-title" style={{ margin: 0 }}>Fleet Daily Attendance</h3>
+            {(attendancePage.content || []).length === 0 ? (
+              <div style={{ fontSize: '0.86rem', color: 'var(--dl-text-muted)' }}>No attendance records match the current filter.</div>
+            ) : (
+              attendancePage.content.map((a) => (
+                <div key={a.id} style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <div>
+                    <strong>{a.partnerName}</strong> ({a.partnerCode}) · {a.attendanceDate}
+                    <div style={{ fontSize: '0.8rem', color: 'var(--dl-text-muted)' }}>
+                      In: {formatDateTime(a.checkInAt)} · Out: {a.checkOutAt ? formatDateTime(a.checkOutAt) : 'Active'}
+                      {a.shiftTitle ? ` · Shift: ${a.shiftTitle}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>{a.workedMinutes || 0} min</span>
+                    <span className={`dl-badge ${a.adherenceStatus === 'LATE' ? 'dl-badge-warning' : 'dl-badge-success'}`}>
+                      {a.adherenceStatus}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+            <PaginationBar
+              page={attendancePage.page || 0}
+              totalPages={attendancePage.totalPages || 0}
+              totalElements={attendancePage.totalElements || 0}
+              onPageChange={(nextPage) =>
+                partnerService.adminGetAttendance(attendanceAdherence, attendanceQuery, nextPage, 12).then(setAttendancePage)
+              }
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TAB: PAYOUT BATCH SETTLEMENT (V3) */}
+      {tab === 'payouts' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form
+            className="dl-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              runAction(
+                'create_payout',
+                async () => {
+                  await partnerService.adminCreatePayout({
+                    partnerId: Number(payoutForm.partnerId),
+                    periodStart: payoutForm.periodStart,
+                    periodEnd: payoutForm.periodEnd,
+                    totalAmount: Number(payoutForm.totalAmount),
+                    paymentMethod: payoutForm.paymentMethod.trim(),
+                  });
+                  setPayoutForm(defaultPayoutForm());
+                },
+                'Payout batch created.'
+              );
+            }}
+          >
+            <h3 className="dl-card-title" style={{ marginBottom: 10 }}>
+              <Plus size={15} style={{ verticalAlign: 'middle' }} /> Create Weekly Payout Batch
+            </h3>
+            <div className="dl-grid-3" style={{ gap: 10 }}>
+              <select
+                className="dl-select"
+                value={payoutForm.partnerId}
+                onChange={(e) => setPayoutForm((p) => ({ ...p, partnerId: e.target.value }))}
+                required
+              >
+                <option value="">Select partner...</option>
+                {activeAssignablePartners.map((p) => (
+                  <option key={p.partnerId} value={p.partnerId}>
+                    {p.fullName} ({p.partnerCode})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                className="dl-input"
+                value={payoutForm.periodStart}
+                onChange={(e) => setPayoutForm((p) => ({ ...p, periodStart: e.target.value }))}
+                required
+              />
+              <input
+                type="date"
+                className="dl-input"
+                value={payoutForm.periodEnd}
+                onChange={(e) => setPayoutForm((p) => ({ ...p, periodEnd: e.target.value }))}
+                required
+              />
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                className="dl-input"
+                placeholder="Amount (₹)"
+                value={payoutForm.totalAmount}
+                onChange={(e) => setPayoutForm((p) => ({ ...p, totalAmount: e.target.value }))}
+                required
+              />
+              <input
+                className="dl-input"
+                placeholder="Payment Method"
+                value={payoutForm.paymentMethod}
+                onChange={(e) => setPayoutForm((p) => ({ ...p, paymentMethod: e.target.value }))}
+              />
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <button type="submit" className="dl-btn dl-btn-primary dl-btn-sm" disabled={busyId === 'create_payout'}>
+                Create Payout Batch
+              </button>
+            </div>
+          </form>
+
+          <div className="dl-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <h3 className="dl-card-title" style={{ margin: 0 }}>Payout Settlement Queue</h3>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {['ALL', 'PROCESSING', 'PENDING', 'PAID'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`dl-btn dl-btn-sm ${payoutStatusFilter === st ? 'dl-btn-primary' : 'dl-btn-outline'}`}
+                    onClick={() => setPayoutStatusFilter(st)}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {(payoutsPage.content || []).length === 0 ? (
+              <div style={{ fontSize: '0.86rem', color: 'var(--dl-text-muted)' }}>No payout batches found.</div>
+            ) : (
+              payoutsPage.content.map((pay) => (
+                <div key={pay.id} style={{ padding: 10, borderRadius: 10, background: 'var(--dl-bg-light)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <div>
+                    <strong>{pay.payoutReference}</strong> — {pay.partnerName} ({pay.partnerCode})
+                    <div style={{ fontSize: '0.8rem', color: 'var(--dl-text-muted)' }}>
+                      {pay.periodStart} → {pay.periodEnd} · {pay.paymentMethod}
+                      {pay.paidAt ? ` · Paid: ${formatDateTime(pay.paidAt)}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <strong>{formatCurrency(pay.totalAmount)}</strong>
+                    <span className={`dl-badge ${getStatusBadgeClass(pay.payoutStatus)}`}>{pay.payoutStatus}</span>
+                    {pay.payoutStatus !== 'PAID' && (
+                      <button
+                        type="button"
+                        className="dl-btn dl-btn-success dl-btn-sm"
+                        disabled={busyId === `settle_${pay.id}`}
+                        onClick={() =>
+                          runAction(
+                            `settle_${pay.id}`,
+                            () => partnerService.adminSettlePayout(pay.id),
+                            `Payout ${pay.payoutReference} settled as PAID.`
+                          )
+                        }
+                      >
+                        <CheckCircle2 size={14} /> Mark Paid
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+            <PaginationBar
+              page={payoutsPage.page || 0}
+              totalPages={payoutsPage.totalPages || 0}
+              totalElements={payoutsPage.totalElements || 0}
+              onPageChange={(nextPage) => partnerService.adminGetPayouts(payoutStatusFilter, nextPage, 12).then(setPayoutsPage)}
             />
           </div>
         </div>

@@ -73,7 +73,6 @@ public class WalletService {
     @Transactional
     public WalletDtos.WalletSummaryResponse getSummary(DeliveryPartner partner) {
         WalletAccount wallet = getOrCreateWallet(partner);
-        List<WalletTransaction> allTx = txRepository.findByPartnerIdOrderByOccurredAtDesc(partner.getId());
 
         BigDecimal basePay = BigDecimal.ZERO;
         BigDecimal incentives = BigDecimal.ZERO;
@@ -82,19 +81,22 @@ public class WalletService {
         BigDecimal issueCredits = BigDecimal.ZERO;
         BigDecimal issuePenalties = BigDecimal.ZERO;
 
-        List<Earning> earnings = earningRepository.findByPartnerIdAndEarnedAtBetweenOrderByEarnedAtAsc(
-                partner.getId(), LocalDateTime.now().minusYears(5), LocalDateTime.now().plusDays(1));
-        for (Earning e : earnings) {
-            basePay = basePay.add(e.getBaseAmount());
-            incentives = incentives.add(e.getIncentiveAmount());
-            timingBonuses = timingBonuses.add(e.getBonusAmount());
+        List<Object[]> earningAgg = earningRepository.summarizeComponentsSince(
+                partner.getId(), LocalDateTime.now().minusYears(5));
+        if (!earningAgg.isEmpty() && earningAgg.get(0) != null) {
+            Object[] row = earningAgg.get(0);
+            basePay = toBigDecimal(row[0]);
+            incentives = toBigDecimal(row[1]);
+            timingBonuses = toBigDecimal(row[2]);
         }
 
-        for (WalletTransaction tx : allTx) {
-            switch (tx.getTxType()) {
-                case "TIP" -> tips = tips.add(tx.getAmount());
-                case "ISSUE_REIMBURSEMENT" -> issueCredits = issueCredits.add(tx.getAmount());
-                case "ISSUE_PENALTY" -> issuePenalties = issuePenalties.add(tx.getAmount());
+        for (Object[] row : txRepository.sumPartnerAdjustmentsByType(partner.getId())) {
+            String txType = row[0] != null ? row[0].toString() : "";
+            BigDecimal sum = toBigDecimal(row[1]);
+            switch (txType) {
+                case "TIP" -> tips = sum;
+                case "ISSUE_REIMBURSEMENT" -> issueCredits = sum;
+                case "ISSUE_PENALTY" -> issuePenalties = sum;
                 default -> {}
             }
         }
@@ -274,5 +276,11 @@ public class WalletService {
 
         return new WalletDtos.SalaryCalcResponse(
                 base, timingAdjustment, tips, issueCredits, issuePenalties, netSalary, appliedIssues);
+    }
+
+    private BigDecimal toBigDecimal(Object val) {
+        if (val == null) return BigDecimal.ZERO;
+        if (val instanceof BigDecimal bd) return bd;
+        return new BigDecimal(val.toString());
     }
 }

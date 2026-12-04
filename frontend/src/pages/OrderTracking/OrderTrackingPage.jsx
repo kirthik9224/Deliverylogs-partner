@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, Navigation, Phone, ShieldCheck, Upload } from 'lucide-react';
+import { CheckCircle2, Navigation, Phone, ShieldCheck, Upload, XCircle } from 'lucide-react';
 import AppLayout from '../../layouts/AppLayout';
 import MapTracker from '../../components/MapTracker/MapTracker';
 import Loading from '../../components/Loading/Loading';
@@ -9,6 +9,7 @@ import { getErrorMessage } from '../../services/api';
 import { validateProfilePhotoFile } from '../../utils/validators';
 import {
   ORDER_LIFECYCLE_STEPS,
+  canCancelOrder,
   formatCurrency,
   formatDateTime,
   formatStatusLabel,
@@ -26,8 +27,10 @@ export default function OrderTrackingPage() {
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState('');
 
-  // Delivery Completion state (Screen H)
+  // Delivery Completion & Active Cancel state
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelNote, setCancelNote] = useState('');
   const [confirmationCode, setConfirmationCode] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [proofNotes, setProofNotes] = useState('');
@@ -138,6 +141,33 @@ export default function OrderTrackingPage() {
       setTracking(updated);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to log location point.'));
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleCancelOrder = async (e) => {
+    e.preventDefault();
+    const order = tracking?.order;
+    if (!order) return;
+    const trimmed = cancelNote.trim();
+    if (trimmed.length < 5) {
+      setError('Please enter a cancellation reason (minimum 5 characters).');
+      return;
+    }
+
+    setUpdating(true);
+    setError('');
+    try {
+      await orderService.updateStatus(order.id, {
+        targetStatus: 'CANCELLED',
+        note: trimmed,
+      });
+      setShowCancelModal(false);
+      setCancelNote('');
+      await loadTracking();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to cancel active order.'));
     } finally {
       setUpdating(false);
     }
@@ -278,14 +308,29 @@ export default function OrderTrackingPage() {
             </div>
 
             {nextAction ? (
-              <button
-                type="button"
-                className="dl-btn dl-btn-primary dl-btn-block"
-                disabled={updating}
-                onClick={handleAdvanceStatus}
-              >
-                {updating ? 'Updating Status...' : nextAction.label}
-              </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="dl-btn dl-btn-primary dl-btn-block"
+                  disabled={updating}
+                  onClick={handleAdvanceStatus}
+                >
+                  {updating ? 'Updating Status...' : nextAction.label}
+                </button>
+                {canCancelOrder(order.status) && (
+                  <button
+                    type="button"
+                    className="dl-btn dl-btn-outline dl-btn-sm dl-btn-block"
+                    disabled={updating}
+                    onClick={() => {
+                      setError('');
+                      setShowCancelModal(true);
+                    }}
+                  >
+                    <XCircle size={15} /> Cancel Active Order
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="dl-alert dl-alert-success">
                 Order is in terminal state: {formatStatusLabel(order.status)}.
@@ -423,6 +468,43 @@ export default function OrderTrackingPage() {
                 </button>
                 <button type="submit" className="dl-btn dl-btn-success" disabled={updating}>
                   {updating ? 'Completing...' : 'Confirm & Complete Delivery'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Pre-Dropoff Active Order Cancellation Modal (UX-01) */}
+      {showCancelModal && (
+        <div className="dl-modal-backdrop" onClick={() => setShowCancelModal(false)}>
+          <div className="dl-modal" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <XCircle size={20} style={{ color: 'var(--dl-danger)' }} />
+              <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Cancel Active Order • {order.orderCode}</h2>
+            </div>
+            <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--dl-text-muted)' }}>
+              Provide an operational reason to cancel this active delivery before drop-off.
+            </p>
+            <form onSubmit={handleCancelOrder}>
+              <div className="dl-field">
+                <label className="dl-label" htmlFor="cancel-reason-note">Cancellation Reason</label>
+                <textarea
+                  id="cancel-reason-note"
+                  className="dl-textarea"
+                  rows={3}
+                  value={cancelNote}
+                  onChange={(e) => setCancelNote(e.target.value)}
+                  placeholder="e.g., Merchant closed, customer requested cancel before pickup..."
+                  required
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                <button type="button" className="dl-btn dl-btn-outline" onClick={() => setShowCancelModal(false)}>
+                  Keep Delivery
+                </button>
+                <button type="submit" className="dl-btn dl-btn-danger" disabled={updating}>
+                  {updating ? 'Cancelling...' : 'Confirm Order Cancellation'}
                 </button>
               </div>
             </form>

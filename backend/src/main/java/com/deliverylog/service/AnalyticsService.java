@@ -76,9 +76,7 @@ public class AnalyticsService {
         LocalDateTime from = window.fromDate().atStartOfDay();
         LocalDateTime to = window.toDate().plusDays(1).atStartOfDay();
         List<Order> orders = orderRepository.findByCreatedAtBetweenOrderByCreatedAtAsc(from, to);
-        List<Earning> earnings = earningRepository.findAll().stream()
-                .filter(e -> e.getEarnedAt() != null && !e.getEarnedAt().isBefore(from) && e.getEarnedAt().isBefore(to))
-                .toList();
+        List<Earning> earnings = earningRepository.findFleetEarningsInWindow(from, to);
         return buildAnalytics("FLEET", window, orders, earnings, 0);
     }
 

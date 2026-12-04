@@ -26,8 +26,10 @@ public class SupportController {
 
     @GetMapping("/tickets")
     public ResponseEntity<List<SupportDtos.SupportTicketResponse>> getTickets(
-            @AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(supportService.getTickets(principal.getUserId()));
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(supportService.getTickets(principal.getUserId(), page, size));
     }
 
     @PostMapping("/tickets")

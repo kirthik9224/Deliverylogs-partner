@@ -35,9 +35,11 @@ public class ComplaintController {
     public ResponseEntity<List<ComplaintDtos.ComplaintResponse>> getComplaints(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "ALL") String stage,
-            @RequestParam(defaultValue = "ALL") String category) {
+            @RequestParam(defaultValue = "ALL") String category,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
         DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(complaintService.getComplaints(partner.getId(), stage, category));
+        return ResponseEntity.ok(complaintService.getComplaints(partner.getId(), stage, category, page, size));
     }
 
     @PostMapping("/customer-raise")

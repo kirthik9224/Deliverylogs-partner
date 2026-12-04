@@ -3,6 +3,7 @@ package com.deliverylog.controller;
 import com.deliverylog.dto.PartnerDtos;
 import com.deliverylog.entity.DeliveryPartner;
 import com.deliverylog.entity.PartnerProfilePhoto;
+import com.deliverylog.entity.enums.Role;
 import com.deliverylog.security.UserPrincipal;
 import com.deliverylog.service.PartnerLookupService;
 import com.deliverylog.service.ProfileService;
@@ -70,7 +71,8 @@ public class ProfileController {
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long partnerId) {
         DeliveryPartner partner = lookupService.getPartner(principal);
-        PartnerProfilePhoto photo = profileService.getProfilePhotoForPartner(partner, partnerId);
+        boolean isAdmin = principal.getRole() == Role.ADMIN;
+        PartnerProfilePhoto photo = profileService.getProfilePhotoForPartner(partner, isAdmin, partnerId);
         return toImageResponse(photo);
     }
 

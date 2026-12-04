@@ -26,9 +26,11 @@ public class ShiftController {
 
     @GetMapping
     public ResponseEntity<List<PartnerDtos.ShiftResponse>> getShifts(
-            @AuthenticationPrincipal UserPrincipal principal) {
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
         DeliveryPartner partner = lookupService.getPartner(principal);
-        return ResponseEntity.ok(shiftService.getShifts(partner.getId()));
+        return ResponseEntity.ok(shiftService.getShifts(partner.getId(), page, size));
     }
 
     @PostMapping("/start")

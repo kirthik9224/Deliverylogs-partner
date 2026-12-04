@@ -18,6 +18,7 @@ import com.deliverylog.service.PartnerLookupService;
 import com.deliverylog.service.SupportService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -98,8 +99,10 @@ public class AdminController {
     @GetMapping("/complaints")
     public ResponseEntity<List<ComplaintDtos.ComplaintResponse>> getAllComplaints(
             @RequestParam(defaultValue = "ALL") String stage,
-            @RequestParam(defaultValue = "ALL") String category) {
-        return ResponseEntity.ok(complaintService.getAllComplaints(stage, category));
+            @RequestParam(defaultValue = "ALL") String category,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(complaintService.getAllComplaints(stage, category, page, size));
     }
 
     @PostMapping("/complaints/{id}/analyze")
@@ -142,8 +145,10 @@ public class AdminController {
     }
 
     @GetMapping("/support/tickets")
-    public ResponseEntity<List<SupportDtos.SupportTicketResponse>> getAllSupportTickets() {
-        return ResponseEntity.ok(supportService.getAllTickets());
+    public ResponseEntity<List<SupportDtos.SupportTicketResponse>> getAllSupportTickets(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(supportService.getAllTickets(page, size));
     }
 
     @PatchMapping("/support/tickets/{id}")
@@ -160,8 +165,12 @@ public class AdminController {
     }
 
     @GetMapping("/partners")
-    public ResponseEntity<List<PartnerDtos.ProfileResponse>> listPartners() {
-        return ResponseEntity.ok(partnerRepository.findAllByOrderByIdAsc().stream()
+    public ResponseEntity<List<PartnerDtos.ProfileResponse>> listPartners(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(partnerRepository.findAllByOrderByIdAsc(
+                        PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)))
+                .getContent().stream()
                 .map(mapper::toProfileResponse)
                 .toList());
     }
@@ -241,5 +250,39 @@ public class AdminController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(activityLogService.getAdminAuditLogs(page, size));
+    }
+
+    @GetMapping("/attendance")
+    public ResponseEntity<V2Dtos.PagedAdminAttendanceResponse> getAttendance(
+            @RequestParam(defaultValue = "ALL") String adherence,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(adminOperationsService.getAttendance(adherence, q, page, size));
+    }
+
+    @GetMapping("/payouts")
+    public ResponseEntity<V2Dtos.PagedAdminPayoutsResponse> getPayouts(
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(adminOperationsService.getPayouts(status, page, size));
+    }
+
+    @PostMapping("/payouts")
+    public ResponseEntity<V2Dtos.AdminPayoutSummary> createPayout(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody V2Dtos.AdminCreatePayoutRequest request) {
+        DeliveryPartner actor = lookupService.getPartner(principal);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(adminOperationsService.createPayout(actor.getUser(), request));
+    }
+
+    @PostMapping("/payouts/{id}/settle")
+    public ResponseEntity<V2Dtos.AdminPayoutSummary> settlePayout(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id) {
+        DeliveryPartner actor = lookupService.getPartner(principal);
+        return ResponseEntity.ok(adminOperationsService.settlePayout(actor.getUser(), id));
     }
 }

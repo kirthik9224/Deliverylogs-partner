@@ -20,6 +20,9 @@ public interface DeliveryPartnerRepository extends JpaRepository<DeliveryPartner
     List<DeliveryPartner> findAllByOrderByIdAsc();
 
     @EntityGraph(attributePaths = "user")
+    Page<DeliveryPartner> findAllByOrderByIdAsc(Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
     @Query("""
             SELECT p FROM DeliveryPartner p
             WHERE (:qPattern IS NULL

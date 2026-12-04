@@ -25,4 +25,19 @@ public interface EarningRepository extends JpaRepository<Earning, Long> {
 
     @Query("SELECT COALESCE(SUM(e.bonusAmount), 0) FROM Earning e WHERE e.partner.id = :partnerId AND e.earnedAt >= :start")
     BigDecimal sumBonusesSince(@Param("partnerId") Long partnerId, @Param("start") LocalDateTime start);
+
+    @Query("SELECT COALESCE(SUM(e.totalAmount), 0) FROM Earning e WHERE e.earnedAt >= :start AND e.earnedAt <= :end")
+    BigDecimal sumTotalBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Query("SELECT e FROM Earning e WHERE e.earnedAt >= :start AND e.earnedAt < :end ORDER BY e.earnedAt ASC")
+    List<Earning> findFleetEarningsInWindow(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Query("""
+            SELECT COALESCE(SUM(e.baseAmount), 0),
+                   COALESCE(SUM(e.incentiveAmount), 0),
+                   COALESCE(SUM(e.bonusAmount), 0)
+            FROM Earning e
+            WHERE e.partner.id = :partnerId AND e.earnedAt >= :start
+            """)
+    List<Object[]> summarizeComponentsSince(@Param("partnerId") Long partnerId, @Param("start") LocalDateTime start);
 }

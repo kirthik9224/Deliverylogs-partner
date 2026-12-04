@@ -15,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface ShiftRepository extends JpaRepository<Shift, Long> {
     List<Shift> findByPartnerIdOrderByScheduledStartDesc(Long partnerId);
+    Page<Shift> findByPartnerIdOrderByScheduledStartDesc(Long partnerId, Pageable pageable);
     Optional<Shift> findFirstByPartnerIdAndStatusOrderByActualStartDesc(Long partnerId, ShiftStatus status);
     Optional<Shift> findFirstByPartnerIdAndStatusOrderByScheduledStartAsc(Long partnerId, ShiftStatus status);
 

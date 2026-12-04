@@ -69,6 +69,36 @@ class V2OperationsIntegrationTest {
         return objectMapper.readTree(res.getResponse().getContentAsString());
     }
 
+    private JsonNode createAssignedOrder(String adminToken, long partnerId, String pickupName) throws Exception {
+        String createOrderPayload = """
+                {
+                  "platform": "SWIGGY",
+                  "pickupName": "%s",
+                  "pickupAddress": "100 Feet Rd, Indiranagar",
+                  "dropoffAddress": "HAL 2nd Stage, Bengaluru",
+                  "customerName": "Kiran Rao",
+                  "customerPhone": "9876509988",
+                  "orderItemsSummary": "2x Peri Peri Burger",
+                  "itemCount": 2,
+                  "orderValue": 480.00,
+                  "estimatedDistanceKm": 3.20,
+                  "estimatedDurationMin": 25,
+                  "estimatedEarnings": 75.00,
+                  "assignPartnerId": %d
+                }
+                """.formatted(pickupName, partnerId);
+
+        MvcResult res = mockMvc.perform(post("/api/admin/orders")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createOrderPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assignedPartnerId").value(partnerId))
+                .andExpect(jsonPath("$.status").value("ASSIGNED"))
+                .andReturn();
+        return objectMapper.readTree(res.getResponse().getContentAsString());
+    }
+
     @Test
     void adminOverviewDispatchSuspendAuditAndShiftRoster() throws Exception {
         JsonNode partnerAuth = registerPartner("v2.dispatch@deliverylog.demo", "9711112233");
@@ -85,6 +115,10 @@ class V2OperationsIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/admin/analytics").header("Authorization", partnerToken))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/attendance").header("Authorization", partnerToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/payouts").header("Authorization", partnerToken))
+                .andExpect(status().isForbidden());
 
         JsonNode adminAuth = loginAs("admin@deliverylog.demo", "Admin@123");
         String adminToken = "Bearer " + adminAuth.get("accessToken").asText();
@@ -92,34 +126,11 @@ class V2OperationsIntegrationTest {
         // Admin fleet overview
         mockMvc.perform(get("/api/admin/overview").header("Authorization", adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalPartners").value(greaterThanOrEqualTo(2)));
+                .andExpect(jsonPath("$.totalPartners").value(greaterThanOrEqualTo(2)))
+                .andExpect(jsonPath("$.todaysFleetEarnings").isNumber());
 
         // Admin creates and dispatches an order to the synthetic partner
-        String createOrderPayload = """
-                {
-                  "platform": "SWIGGY",
-                  "pickupName": "Truffles Indiranagar",
-                  "pickupAddress": "100 Feet Rd, Indiranagar",
-                  "dropoffAddress": "HAL 2nd Stage, Bengaluru",
-                  "customerName": "Kiran Rao",
-                  "customerPhone": "9876509988",
-                  "orderItemsSummary": "2x Peri Peri Burger",
-                  "itemCount": 2,
-                  "orderValue": 480.00,
-                  "estimatedDistanceKm": 3.20,
-                  "estimatedDurationMin": 25,
-                  "estimatedEarnings": 75.00,
-                  "assignPartnerId": %d
-                }
-                """.formatted(partnerId);
-
-        mockMvc.perform(post("/api/admin/orders")
-                        .header("Authorization", adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createOrderPayload))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.assignedPartnerId").value(partnerId))
-                .andExpect(jsonPath("$.status").value("ASSIGNED"));
+        createAssignedOrder(adminToken, partnerId, "Truffles Indiranagar");
 
         mockMvc.perform(get("/api/orders/assignments").header("Authorization", partnerToken))
                 .andExpect(status().isOk())
@@ -165,6 +176,61 @@ class V2OperationsIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].actionType", hasItems("CREATE_ORDER", "ASSIGN_ORDER", "CREATE_SHIFT", "CANCEL_SHIFT")));
 
+        // Admin fleet attendance view & payout batch creation/settlement workflow (ADM-01 + V3 Payouts)
+        mockMvc.perform(post("/api/attendance/check-in")
+                        .header("Authorization", partnerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notes\":\"Admin roster check\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/admin/attendance")
+                        .param("q", "9711112233")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)));
+
+        mockMvc.perform(get("/api/admin/attendance")
+                        .param("adherence", "ON_TIME")
+                        .param("q", "V2 Test")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(1))));
+
+        mockMvc.perform(get("/api/admin/attendance").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(1))));
+
+        String payoutPayload = """
+                {
+                  "partnerId": %d,
+                  "periodStart": "%s",
+                  "periodEnd": "%s",
+                  "totalAmount": 650.00,
+                  "paymentMethod": "UPI / Bank Transfer"
+                }
+                """.formatted(partnerId, LocalDateTime.now().toLocalDate().minusDays(6), LocalDateTime.now().toLocalDate());
+
+        MvcResult payoutRes = mockMvc.perform(post("/api/admin/payouts")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payoutPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.payoutStatus").value("PROCESSING"))
+                .andReturn();
+        long payoutId = objectMapper.readTree(payoutRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/api/admin/payouts?status=PROCESSING").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", hasItem((int) payoutId)));
+
+        mockMvc.perform(post("/api/admin/payouts/" + payoutId + "/settle").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payoutStatus").value("PAID"))
+                .andExpect(jsonPath("$.paidAt").isNotEmpty());
+
+        mockMvc.perform(post("/api/admin/payouts/" + payoutId + "/settle").header("Authorization", adminToken))
+                .andExpect(status().isBadRequest());
+
         // Admin suspends partner -> existing access token & refresh token must be blocked immediately
         mockMvc.perform(patch("/api/admin/partners/" + partnerId + "/status")
                         .header("Authorization", adminToken)
@@ -193,7 +259,7 @@ class V2OperationsIntegrationTest {
 
     @Test
     void attendanceCheckInOutActivityAnalyticsAndCsvExports() throws Exception {
-        JsonNode partnerAuth = loginAs("arjun.sharma@deliverylog.demo", "Demo@123");
+        JsonNode partnerAuth = registerPartner("v2.attendance@deliverylog.demo", "9780001101");
         String token = "Bearer " + partnerAuth.get("accessToken").asText();
 
         // Check in, block duplicate active check-in with 409, then check out
@@ -250,15 +316,16 @@ class V2OperationsIntegrationTest {
 
     @Test
     void deliveryProofValidationSseTicketAndSchedulerIdempotency() throws Exception {
-        JsonNode partnerAuth = loginAs("arjun.sharma@deliverylog.demo", "Demo@123");
+        JsonNode partnerAuth = registerPartner("v2.proof@deliverylog.demo", "9780001102");
         String token = "Bearer " + partnerAuth.get("accessToken").asText();
         long partnerId = partnerAuth.get("user").get("partnerId").asLong();
 
-        // Advance one assigned order to ARRIVED_AT_DROPOFF and ensure spoofed proof DataURL fails with 400
-        MvcResult assignRes = mockMvc.perform(get("/api/orders/assignments").header("Authorization", token))
-                .andExpect(status().isOk())
-                .andReturn();
-        long orderId = objectMapper.readTree(assignRes.getResponse().getContentAsString()).get(0).get("id").asLong();
+        JsonNode adminAuth = loginAs("admin@deliverylog.demo", "Admin@123");
+        String adminToken = "Bearer " + adminAuth.get("accessToken").asText();
+
+        // Dispatch an isolated order to the synthetic partner and advance it to ARRIVED_AT_DROPOFF
+        JsonNode createdOrder = createAssignedOrder(adminToken, partnerId, "Proof Validation Kitchen");
+        long orderId = createdOrder.get("id").asLong();
 
         Order order = orderRepository.findById(orderId).orElseThrow();
         order.setStatus(OrderStatus.ARRIVED_AT_DROPOFF);
@@ -271,6 +338,41 @@ class V2OperationsIntegrationTest {
                         .content("{\"targetStatus\":\"DELIVERED\",\"imageDataUrl\":\"data:image/png;base64,bm90LWFuLWltYWdl\",\"recipientName\":\"Tester\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("JPG, JPEG, and PNG")));
+
+        // Valid delivery completion credits today's earnings reflected via SQL fleet overview & daily analytics
+        mockMvc.perform(patch("/api/orders/" + orderId + "/status")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"DELIVERED\",\"customerConfirmationCode\":\"4829\",\"recipientName\":\"Tester\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.status").value("DELIVERED"));
+
+        mockMvc.perform(get("/api/admin/overview").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.todaysFleetEarnings").value(greaterThan(0.0)));
+
+        mockMvc.perform(get("/api/admin/analytics?period=DAILY").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalEarnings").value(greaterThan(0.0)));
+
+        // Partner Wallet summary SQL projections match delivered earning
+        mockMvc.perform(get("/api/wallet").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.salaryBreakdown.basePay").value(greaterThan(0.0)))
+                .andExpect(jsonPath("$.salaryBreakdown.netCalculatedSalary").value(greaterThan(0.0)));
+
+        // Active-order pre-dropoff cancellation workflow (UX-01 backend transition)
+        JsonNode cancelOrder = createAssignedOrder(adminToken, partnerId, "Cancel Flow Kitchen");
+        long cancelOrderId = cancelOrder.get("id").asLong();
+        mockMvc.perform(post("/api/orders/" + cancelOrderId + "/accept").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+        mockMvc.perform(patch("/api/orders/" + cancelOrderId + "/status")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"CANCELLED\",\"note\":\"Merchant kitchen closed unexpectedly\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.order.status").value("CANCELLED"));
 
         // SSE single-use ticket exchange
         MvcResult ticketRes = mockMvc.perform(post("/api/events/ticket").header("Authorization", token))

@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SupportTicketRepository extends JpaRepository<SupportTicket, Long> {
     List<SupportTicket> findByUserIdOrderByCreatedAtDesc(Long userId);
+    Page<SupportTicket> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
     List<SupportTicket> findAllByOrderByCreatedAtDesc();

@@ -14,6 +14,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -56,23 +58,50 @@ public class ComplaintService {
 
     @Transactional(readOnly = true)
     public List<ComplaintDtos.ComplaintResponse> getComplaints(Long partnerId, String stageFilter, String categoryFilter) {
-        return filterComplaints(complaintRepository.findByPartnerIdOrderByCreatedAtDesc(partnerId), stageFilter, categoryFilter);
+        return getComplaints(partnerId, stageFilter, categoryFilter, 0, 50);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ComplaintDtos.ComplaintResponse> getComplaints(
+            Long partnerId, String stageFilter, String categoryFilter, int page, int size) {
+        ComplaintStage stage = parseStage(stageFilter);
+        String category = normalizeCategory(categoryFilter);
+        Page<Complaint> result = complaintRepository.searchPartnerComplaints(
+                partnerId, stage, category, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
+        return result.getContent().stream().map(this::enrich).toList();
     }
 
     @Transactional(readOnly = true)
     public List<ComplaintDtos.ComplaintResponse> getAllComplaints(String stageFilter, String categoryFilter) {
-        return filterComplaints(complaintRepository.findAllByOrderByCreatedAtDesc(), stageFilter, categoryFilter);
+        return getAllComplaints(stageFilter, categoryFilter, 0, 50);
     }
 
-    private List<ComplaintDtos.ComplaintResponse> filterComplaints(
-            List<Complaint> source, String stageFilter, String categoryFilter) {
-        return source.stream()
-                .filter(c -> stageFilter == null || stageFilter.isBlank() || "ALL".equalsIgnoreCase(stageFilter)
-                        || c.getWorkflowStage().name().equalsIgnoreCase(stageFilter.trim()))
-                .filter(c -> categoryFilter == null || categoryFilter.isBlank() || "ALL".equalsIgnoreCase(categoryFilter)
-                        || c.getCategory().equalsIgnoreCase(categoryFilter.trim()))
-                .map(this::enrich)
-                .toList();
+    @Transactional(readOnly = true)
+    public List<ComplaintDtos.ComplaintResponse> getAllComplaints(
+            String stageFilter, String categoryFilter, int page, int size) {
+        ComplaintStage stage = parseStage(stageFilter);
+        String category = normalizeCategory(categoryFilter);
+        Page<Complaint> result = complaintRepository.searchAdminComplaints(
+                stage, category, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)));
+        return result.getContent().stream().map(this::enrich).toList();
+    }
+
+    private ComplaintStage parseStage(String stageFilter) {
+        if (stageFilter == null || stageFilter.isBlank() || "ALL".equalsIgnoreCase(stageFilter)) {
+            return null;
+        }
+        try {
+            return ComplaintStage.valueOf(stageFilter.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported complaint stage filter: " + stageFilter);
+        }
+    }
+
+    private String normalizeCategory(String categoryFilter) {
+        if (categoryFilter == null || categoryFilter.isBlank() || "ALL".equalsIgnoreCase(categoryFilter)) {
+            return null;
+        }
+        return categoryFilter.trim().toLowerCase();
     }
 
     /**

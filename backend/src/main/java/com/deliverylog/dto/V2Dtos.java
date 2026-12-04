@@ -3,6 +3,7 @@ package com.deliverylog.dto;
 import com.deliverylog.entity.enums.AdherenceStatus;
 import com.deliverylog.entity.enums.AvailabilityStatus;
 import com.deliverylog.entity.enums.OrderStatus;
+import com.deliverylog.entity.enums.PayoutStatus;
 import com.deliverylog.entity.enums.PlatformName;
 import com.deliverylog.entity.enums.ShiftStatus;
 import com.deliverylog.entity.enums.TimingStatus;
@@ -239,5 +240,58 @@ public final class V2Dtos {
         int size,
         long totalElements,
         int totalPages
+    ) {}
+
+    public record AdminAttendanceItem(
+        Long id,
+        Long partnerId,
+        String partnerCode,
+        String partnerName,
+        Long shiftId,
+        String shiftTitle,
+        LocalDate attendanceDate,
+        LocalDateTime checkInAt,
+        LocalDateTime checkOutAt,
+        AdherenceStatus adherenceStatus,
+        Integer workedMinutes,
+        String notes
+    ) {}
+
+    public record PagedAdminAttendanceResponse(
+        List<AdminAttendanceItem> content,
+        int page,
+        int size,
+        long totalElements,
+        int totalPages
+    ) {}
+
+    public record AdminPayoutSummary(
+        Long id,
+        Long partnerId,
+        String partnerCode,
+        String partnerName,
+        String payoutReference,
+        LocalDate periodStart,
+        LocalDate periodEnd,
+        BigDecimal totalAmount,
+        PayoutStatus payoutStatus,
+        String paymentMethod,
+        LocalDateTime paidAt
+    ) {}
+
+    public record PagedAdminPayoutsResponse(
+        List<AdminPayoutSummary> content,
+        int page,
+        int size,
+        long totalElements,
+        int totalPages
+    ) {}
+
+    public record AdminCreatePayoutRequest(
+        @NotNull Long partnerId,
+        @NotNull LocalDate periodStart,
+        @NotNull LocalDate periodEnd,
+        @NotNull @DecimalMin("1.00") BigDecimal totalAmount,
+        @Size(max = 60) String paymentMethod
     ) {}
 }

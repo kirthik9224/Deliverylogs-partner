@@ -93,6 +93,18 @@ class ProfileAndPhoneIntegrationTest {
         // Partner B is denied access to Partner A's photo
         mockMvc.perform(get("/api/profile/photo/" + partnerAId).header("Authorization", tokenB))
                 .andExpect(status().isForbidden());
+
+        // Operations Admin can inspect Partner A's photo (SEC-02)
+        MvcResult adminLogin = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"admin@deliverylog.demo\",\"password\":\"Admin@123\",\"rememberMe\":false}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String adminToken = "Bearer " + objectMapper.readTree(adminLogin.getResponse().getContentAsString())
+                .get("accessToken").asText();
+        mockMvc.perform(get("/api/profile/photo/" + partnerAId).header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
     }
 
     @Test

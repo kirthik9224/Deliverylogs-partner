@@ -12,6 +12,7 @@ import com.deliverylog.mapper.DeliveryLogMapper;
 import com.deliverylog.repository.SupportTicketRepository;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,14 +35,28 @@ public class SupportService {
 
     @Transactional(readOnly = true)
     public List<SupportDtos.SupportTicketResponse> getTickets(Long userId) {
-        return ticketRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+        return getTickets(userId, 0, 50);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportDtos.SupportTicketResponse> getTickets(Long userId, int page, int size) {
+        return ticketRepository.findByUserIdOrderByCreatedAtDesc(
+                        userId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)))
+                .getContent().stream()
                 .map(mapper::toSupportTicketResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<SupportDtos.SupportTicketResponse> getAllTickets() {
-        return ticketRepository.findAllByOrderByCreatedAtDesc().stream()
+        return getAllTickets(0, 50);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportDtos.SupportTicketResponse> getAllTickets(int page, int size) {
+        return ticketRepository.findAllByOrderByCreatedAtDesc(
+                        PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)))
+                .getContent().stream()
                 .map(mapper::toSupportTicketResponse)
                 .toList();
     }

@@ -260,4 +260,22 @@ export const partnerService = {
     const { data } = await api.get('/admin/audit-logs', { params: { page, size } });
     return data;
   },
+  async adminGetAttendance(adherence = 'ALL', q = '', page = 0, size = 12) {
+    const params = { adherence, page, size };
+    if (q && q.trim()) params.q = q.trim();
+    const { data } = await api.get('/admin/attendance', { params });
+    return data;
+  },
+  async adminGetPayouts(status = 'ALL', page = 0, size = 12) {
+    const { data } = await api.get('/admin/payouts', { params: { status, page, size } });
+    return data;
+  },
+  async adminCreatePayout(payload) {
+    const { data } = await api.post('/admin/payouts', payload);
+    return data;
+  },
+  async adminSettlePayout(payoutId) {
+    const { data } = await api.post(`/admin/payouts/${payoutId}/settle`);
+    return data;
+  },
 };

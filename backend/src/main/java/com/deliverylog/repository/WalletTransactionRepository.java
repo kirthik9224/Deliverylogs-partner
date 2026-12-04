@@ -30,4 +30,13 @@ public interface WalletTransactionRepository extends JpaRepository<WalletTransac
             @Param("toTime") LocalDateTime toTime,
             @Param("qPattern") String qPattern,
             Pageable pageable);
+
+    @Query("""
+            SELECT t.txType, COALESCE(SUM(t.amount), 0)
+            FROM WalletTransaction t
+            WHERE t.partner.id = :partnerId
+              AND t.txType IN ('TIP', 'ISSUE_REIMBURSEMENT', 'ISSUE_PENALTY')
+            GROUP BY t.txType
+            """)
+    List<Object[]> sumPartnerAdjustmentsByType(@Param("partnerId") Long partnerId);
 }

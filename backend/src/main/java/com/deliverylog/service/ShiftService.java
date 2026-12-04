@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +44,14 @@ public class ShiftService {
 
     @Transactional(readOnly = true)
     public List<PartnerDtos.ShiftResponse> getShifts(Long partnerId) {
-        return shiftRepository.findByPartnerIdOrderByScheduledStartDesc(partnerId).stream()
+        return getShifts(partnerId, 0, 50);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PartnerDtos.ShiftResponse> getShifts(Long partnerId, int page, int size) {
+        return shiftRepository.findByPartnerIdOrderByScheduledStartDesc(
+                        partnerId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50)))
+                .getContent().stream()
                 .map(mapper::toShiftResponse)
                 .toList();
     }
