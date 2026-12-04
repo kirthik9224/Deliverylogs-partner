@@ -1,0 +1,22 @@
+name: Shift Reminder Cron
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger DeliveryLog Shift Reminders
+        env:
+          APP_CRON_SECRET: ${{ secrets.APP_CRON_SECRET }}
+        run: |
+          if [ -z "$APP_CRON_SECRET" ]; then
+            echo "APP_CRON_SECRET secret is not configured; skipping."
+            exit 0
+          fi
+          curl -fsS -X POST "https://deliverylog-backend.onrender.com/api/internal/jobs/shift-reminders" \
+            -H "X-Cron-Secret: $APP_CRON_SECRET" \
+            --max-time 60

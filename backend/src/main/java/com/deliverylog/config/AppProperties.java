@@ -11,6 +11,10 @@ public class AppProperties {
     private Jwt jwt = new Jwt();
     private Cors cors = new Cors();
     private Integrations integrations = new Integrations();
+    private String cronSecret = "";
+
+    public String getCronSecret() { return cronSecret; }
+    public void setCronSecret(String cronSecret) { this.cronSecret = cronSecret; }
 
     public Jwt getJwt() { return jwt; }
     public void setJwt(Jwt jwt) { this.jwt = jwt; }

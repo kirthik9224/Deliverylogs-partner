@@ -5,6 +5,7 @@ import com.deliverylog.entity.enums.NotificationCategory;
 import com.deliverylog.entity.enums.ShiftStatus;
 import com.deliverylog.repository.ShiftRepository;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -35,10 +36,10 @@ public class OperationsSchedulerService {
     @Scheduled(fixedDelay = 60_000L, initialDelay = 30_000L)
     @Transactional
     public int sendUpcomingShiftReminders() {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         LocalDateTime horizon = now.plusMinutes(30);
         List<Shift> upcoming = shiftRepository.findByStatusAndReminderSentFalseAndScheduledStartBetween(
-                ShiftStatus.SCHEDULED, now.minusMinutes(5), horizon);
+                ShiftStatus.SCHEDULED, now.minusHours(2), horizon);
         for (Shift shift : upcoming) {
             shift.setReminderSent(true);
             shiftRepository.save(shift);

@@ -403,20 +403,31 @@ class V2OperationsIntegrationTest {
         mockMvc.perform(get("/api/events/stream?ticket=" + ticket))
                 .andExpect(status().isUnauthorized());
 
-        // Shift reminder scheduler is idempotent
+        // Shift reminder scheduler is idempotent & secured cron endpoint catches up missed shifts
         DeliveryPartner partner = partnerRepository.findById(partnerId).orElseThrow();
         Shift dueShift = new Shift();
         dueShift.setPartner(partner);
         dueShift.setShiftTitle("Imminent Reminder Shift");
-        dueShift.setScheduledStart(LocalDateTime.now().plusMinutes(10));
-        dueShift.setScheduledEnd(LocalDateTime.now().plusHours(2));
+        dueShift.setScheduledStart(LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(15));
+        dueShift.setScheduledEnd(LocalDateTime.now(java.time.ZoneOffset.UTC).plusHours(2));
         dueShift.setStatus(ShiftStatus.SCHEDULED);
         dueShift.setReminderSent(false);
         shiftRepository.save(dueShift);
 
-        int firstPass = schedulerService.sendUpcomingShiftReminders();
-        int secondPass = schedulerService.sendUpcomingShiftReminders();
-        assertTrue(firstPass >= 1);
-        assertEquals(0, secondPass);
+        mockMvc.perform(post("/api/internal/jobs/shift-reminders"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/internal/jobs/shift-reminders")
+                        .header("X-Cron-Secret", "wrong-secret"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/internal/jobs/shift-reminders")
+                        .header("X-Cron-Secret", "test-cron-secret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dispatched").value(greaterThanOrEqualTo(1)));
+
+        mockMvc.perform(post("/api/internal/jobs/shift-reminders")
+                        .header("X-Cron-Secret", "test-cron-secret"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dispatched").value(0));
     }
 }
