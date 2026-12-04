@@ -361,7 +361,7 @@ class V2OperationsIntegrationTest {
                 .andExpect(jsonPath("$.salaryBreakdown.basePay").value(greaterThan(0.0)))
                 .andExpect(jsonPath("$.salaryBreakdown.netCalculatedSalary").value(greaterThan(0.0)));
 
-        // Active-order pre-dropoff cancellation workflow (UX-01 backend transition)
+        // Active-order pre-dropoff cancellation workflow (UX-01 + V2.1 availability restore + activity log)
         JsonNode cancelOrder = createAssignedOrder(adminToken, partnerId, "Cancel Flow Kitchen");
         long cancelOrderId = cancelOrder.get("id").asLong();
         mockMvc.perform(post("/api/orders/" + cancelOrderId + "/accept").header("Authorization", token))
@@ -373,6 +373,21 @@ class V2OperationsIntegrationTest {
                         .content("{\"targetStatus\":\"CANCELLED\",\"note\":\"Merchant kitchen closed unexpectedly\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.order.status").value("CANCELLED"));
+
+        mockMvc.perform(get("/api/profile").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availabilityStatus").value("ONLINE"));
+
+        mockMvc.perform(get("/api/activity").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].activityType", hasItem("ORDER_CANCELLED")));
+
+        // Duplicate cancellation retry must be rejected and not duplicate activity
+        mockMvc.perform(patch("/api/orders/" + cancelOrderId + "/status")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetStatus\":\"CANCELLED\",\"note\":\"Retry\"}"))
+                .andExpect(status().isBadRequest());
 
         // SSE single-use ticket exchange
         MvcResult ticketRes = mockMvc.perform(post("/api/events/ticket").header("Authorization", token))

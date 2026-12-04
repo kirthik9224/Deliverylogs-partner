@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>DeliveryLog – Redirecting</title>
+    <script>
+      (function () {
+        var l = window.location;
+        var baseSegments = l.pathname.indexOf('/Deliverylogs-partner') === 0 ? 1 : 0;
+        var pathParts = l.pathname.split('/');
+        var basePath = pathParts.slice(0, 1 + baseSegments).join('/');
+        var routePath = pathParts.slice(1 + baseSegments).join('/').replace(/&/g, '~and~');
+        var query = l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '';
+        var target = l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
+          basePath + '/?/' + routePath + query + l.hash;
+        if (l.href !== target) {
+          l.replace(target);
+        }
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

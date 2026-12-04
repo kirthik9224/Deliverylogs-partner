@@ -253,12 +253,20 @@ public class OrderService {
         } else {
             order.setStatus(target);
             orderRepository.save(order);
-            recordHistory(order, partner.getUser(), current, target,
-                    request.note() != null && !request.note().isBlank() ? request.note().trim() : defaultStatusNote(target));
+            String historyNote = request.note() != null && !request.note().isBlank()
+                    ? request.note().trim() : defaultStatusNote(target);
+            recordHistory(order, partner.getUser(), current, target, historyNote);
             updateDemoWaypointForStatus(order, partner, target);
 
             if (target == OrderStatus.CANCELLED) {
                 restorePartnerAvailabilityIfIdle(partner);
+                activityLogService.recordPartnerActivity(
+                        partner,
+                        "ORDER_CANCELLED",
+                        order.getId(),
+                        "Cancelled " + order.getOrderCode(),
+                        historyNote);
+                publishOrderEvent(partner, order);
             }
 
             notificationService.createNotification(
@@ -393,6 +401,7 @@ public class OrderService {
         long remainingActive = orderRepository.countByAssignedPartnerIdAndStatusIn(partner.getId(), ACTIVE_STATUSES);
         if (remainingActive == 0) {
             partner.setAvailabilityStatus(AvailabilityStatus.ONLINE);
+            partnerRepository.save(partner);
         }
     }
 

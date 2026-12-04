@@ -6,6 +6,7 @@ import MapTracker from '../../components/MapTracker/MapTracker';
 import Loading from '../../components/Loading/Loading';
 import { orderService } from '../../services/orderService';
 import { getErrorMessage } from '../../services/api';
+import { useAuth } from '../../hooks/useAuth';
 import { validateProfilePhotoFile } from '../../utils/validators';
 import {
   ORDER_LIFECYCLE_STEPS,
@@ -20,6 +21,7 @@ import {
 export default function OrderTrackingPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
+  const { refreshProfile } = useAuth();
 
   const [activeOrders, setActiveOrders] = useState([]);
   const [tracking, setTracking] = useState(null);
@@ -165,7 +167,7 @@ export default function OrderTrackingPage() {
       });
       setShowCancelModal(false);
       setCancelNote('');
-      await loadTracking();
+      await Promise.all([loadTracking(), refreshProfile()]);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to cancel active order.'));
     } finally {

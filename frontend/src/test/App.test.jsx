@@ -434,6 +434,11 @@ describe('DeliveryLog Frontend', () => {
     const updateStatusSpy = vi.spyOn(orderService, 'updateStatus').mockResolvedValue({
       order: { ...activeOrder, status: 'CANCELLED' },
     });
+    const profileRefreshSpy = vi.spyOn(partnerService, 'getProfile').mockResolvedValue({
+      partnerId: 1,
+      role: 'PARTNER',
+      availabilityStatus: 'ONLINE',
+    });
 
     render(
       <AuthProvider>
@@ -458,6 +463,7 @@ describe('DeliveryLog Frontend', () => {
         note: 'Customer requested cancellation before pickup',
       })
     );
+    await waitFor(() => expect(profileRefreshSpy).toHaveBeenCalled());
   });
 
   it('displays Offline Banner in AppLayout when network disconnects', async () => {
